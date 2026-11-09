@@ -53,8 +53,23 @@ two-player aiming and crosshairs use `banana_input::session::Players`.
 
 ## Verification
 
-The Linux mounted session has passed startup, resource verification and desktop
-PulseAudio/PipeWire connection checks. Menu, gameplay and save checks are recorded
-below as they are completed. Windows/Water and Android are not gameplay-validated;
-compiling the adapter does not establish those platforms work. Android additionally
-needs the World C++ dependency packaged in `opt/arcade/dependencies/big-buck-world`.
+Linux mounted-session checks with the supplied World 1.20 build:
+
+- Resource verification completes and freeplay attract scenes render.
+- Start, campaign selection, single-gun Safari, player/mode/animal/site selection,
+  Sable hunting scenes and the initials screen were exercised with mouse input.
+  Trigger and pump events reach the game; a hunt completes and returns to site
+  selection. This is a smoke test, not a complete campaign or scoring validation.
+- OSS connects to desktop PulseAudio/PipeWire and submits PCM audio. Muted playback
+  and playback-thread cancellation have regression tests.
+- Audit, adjustment and adventure files are written to the overlay. Test initials
+  `ABC` persist in the adventure audit after a separate session starts, and the
+  restarted game reports no audit-loading error. The source executable's SHA-256
+  remains unchanged.
+- `cargo test --workspace --locked`, the World guest's i686 Linux tests, its i686
+  Windows compile check and `cargo xtask dist` pass.
+
+Windows/Water, Android, physical light guns/controllers, simultaneous two-gun play,
+all campaigns and long sessions remain unverified. Compiling the adapter does not
+establish those platforms work. Android additionally needs the World C++ dependency
+packaged in `opt/arcade/dependencies/big-buck-world`.

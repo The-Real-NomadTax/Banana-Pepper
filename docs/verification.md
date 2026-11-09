@@ -28,4 +28,4 @@ builds the complete APK (the rootfs, Box64, banana-tracer and the optional Wine 
 described in `android.md`). Successful host tests do not establish phone gameplay
 support.
 
-Big Buck World 1.20: Linux mounted startup and resource verification were exercised with the user-supplied build and response corpus. See `game-compat/big-buck-world/docs/startup.md` for current gameplay/save evidence. Its guest tests run on `i686-unknown-linux-gnu`; OSS tests cover a muted device and cancellation of a playback thread.
+Big Buck World 1.20: Linux mounted startup, resource verification, menus, Safari hunting scenes and overlay writes/restart were exercised with the user-supplied build and response corpus. See `game-compat/big-buck-world/docs/startup.md` for current gameplay/save evidence. Its guest tests run on `i686-unknown-linux-gnu`; OSS tests cover a muted device and cancellation of a playback thread.

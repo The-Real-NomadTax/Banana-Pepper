@@ -50,15 +50,15 @@ impl GameCompat for BigBuckWorld {
     fn status(&self) -> Status {
         Status {
             level: SupportLevel::Experimental,
-            label: "Mounted session validation pending",
+            label: "Linux menus and hunting verified",
         }
     }
     fn compatibility_notes(&self) -> Option<&'static [&'static str]> {
         Some(&[
-            "Linux desktop and Water ELF32 backends support the fingerprinted build; Windows uses Water.",
+            "Linux desktop runs the fingerprinted World 1.20 build. Windows uses the unverified Water backend.",
             "Virtual JAMMA API supports switch edges and mouse gun callbacks; physical serial protocol is not implemented.",
             "OSS playback is bridged to PulseAudio/PipeWire.",
-            "World 1.20 uses the shared virtual JAMMA and GLUT input adapter; gameplay validation is in progress.",
+            "Linux menus, Safari hunting scenes and overlay writes have been exercised; Windows and Android gameplay remain unverified.",
         ])
     }
     fn backends(&self) -> &'static [BackendKind] {
