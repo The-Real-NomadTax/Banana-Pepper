@@ -214,6 +214,7 @@ version = "0.1.0"
 dependencies = [
  "banana-api",
  "banana-content",
+ "banana-input",
  "libc",
  "x11rb",
 ]

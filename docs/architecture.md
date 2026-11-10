@@ -35,7 +35,7 @@ Windows uses Native for supported PE plans and Water for supported ELF plans. Li
 
 Windows children start suspended, join a kill-on-close job, and resume after assignment. Linux children run in owned process groups; native guests are additionally isolated by `banana-sandbox`. Session handles expose events, cancellation, commands and exit status. Time-limited diagnostics report a timeout distinctly.
 
-Keyboard transport uses bounded, sequenced frames with focus state, held sources and edges. Receivers release held input after transport loss. Session actions use bounded structured messages. Game modules validate action payloads.
+Keyboard transport uses bounded, sequenced frames with focus state, held sources and edges. Receivers release held input after transport loss. Android gamepads publish sequenced session-local Pad snapshots consumed by the Linux and Windows device readers, preserving each adapter’s existing per-frame bindings. Heartbeats and a one-second stale timeout release lost input. Session actions use bounded structured messages. Game modules validate action payloads.
 
 ## State and migration
 

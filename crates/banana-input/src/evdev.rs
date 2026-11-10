@@ -318,10 +318,52 @@ impl Drop for Device {
     }
 }
 
+/// Android publishes a snapshot in the session's private transport directory.
+/// This is device reading only; adapters still use session::Players each frame.
+struct ControllerStream {
+    file: std::fs::File,
+    sequence: u32,
+    changed: Instant,
+}
+
+impl ControllerStream {
+    fn open() -> Option<Self> {
+        let path = std::env::var_os("ARCADE_PAD_FILE")?;
+        Some(Self {
+            file: std::fs::File::open(path).ok()?,
+            sequence: 0,
+            changed: Instant::now(),
+        })
+    }
+    fn read(&mut self) -> Pad {
+        use std::os::unix::fs::FileExt;
+        let mut bytes = [0; pad::SNAPSHOT_SIZE];
+        let mut after = [0; 4];
+        if self.file.read_exact_at(&mut bytes, 0).is_err()
+            || self.file.read_exact_at(&mut after, 4).is_err()
+        {
+            return Pad::default();
+        }
+        let Some(snapshot) = pad::Snapshot::decode(&bytes, after) else {
+            return Pad::default();
+        };
+        if snapshot.sequence != self.sequence {
+            self.sequence = snapshot.sequence;
+            self.changed = Instant::now();
+        }
+        if self.changed.elapsed() > Duration::from_secs(1) {
+            Pad::default()
+        } else {
+            snapshot.pad
+        }
+    }
+}
+
 pub struct Reader {
     devices: Vec<Device>,
     last_scan: Option<Instant>,
     announced: usize,
+    stream: Option<ControllerStream>,
 }
 
 impl Default for Reader {
@@ -336,6 +378,7 @@ impl Reader {
             devices: Vec::new(),
             last_scan: None,
             announced: 0,
+            stream: None,
         }
     }
 
@@ -402,6 +445,12 @@ impl Reader {
             }
             *slot += 1;
         }
+        if self.stream.is_none() {
+            self.stream = ControllerStream::open();
+        }
+        if let Some(stream) = &mut self.stream {
+            out[0] = out[0].merge(stream.read());
+        }
         out
     }
 }
@@ -409,6 +458,51 @@ impl Reader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn controller_stream_releases_stale_and_disconnected_input() {
+        let path = std::env::temp_dir().join(format!("banana-pad-reader-{}", std::process::id()));
+        let snapshot = pad::Snapshot {
+            sequence: 2,
+            connected: true,
+            pad: Pad {
+                buttons: pad::START,
+                lx: 24000,
+                ..Pad::default()
+            },
+        };
+        std::fs::write(&path, snapshot.encode()).unwrap();
+        let mut stream = ControllerStream {
+            file: std::fs::File::open(&path).unwrap(),
+            sequence: 0,
+            changed: Instant::now(),
+        };
+        assert_eq!(stream.read(), snapshot.pad);
+        stream.changed = Instant::now() - Duration::from_secs(2);
+        assert_eq!(stream.read(), Pad::default());
+        std::fs::write(
+            &path,
+            pad::Snapshot {
+                sequence: 4,
+                ..snapshot
+            }
+            .encode(),
+        )
+        .unwrap();
+        assert_eq!(stream.read(), snapshot.pad);
+        std::fs::write(
+            &path,
+            pad::Snapshot {
+                sequence: 6,
+                connected: false,
+                ..snapshot
+            }
+            .encode(),
+        )
+        .unwrap();
+        assert_eq!(stream.read(), Pad::default());
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn ioctl_numbers_match_the_kernel() {

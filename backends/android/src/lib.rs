@@ -16,7 +16,14 @@ mod bridge {
         pub fn failure(&self) -> Option<String> {
             None
         }
-        pub fn display(&mut self, _: &std::path::Path, _: &std::path::Path, _: &str, _: u32) -> Result<(), String> {
+        pub fn display(
+            &mut self,
+            _: &std::path::Path,
+            _: &std::path::Path,
+            _: &str,
+            _: u32,
+            _: Option<&std::path::Path>,
+        ) -> Result<(), String> {
             Err(UNSUPPORTED.into())
         }
         pub fn audio(&mut self, _: &std::path::Path, _: &str) -> Result<(), String> {
@@ -171,8 +178,25 @@ impl ExecutionBackend for Android {
             .env
             .get("AF_INPUT_SOCKET")
             .ok_or("Android input socket is missing")?;
-        let bridges = owned.bridges.insert(bridge::Bridges::new(&run.join("bridge.log")));
-        bridges.display(&transport.tmp.join(".X11-unix/X0"), &owned.frame, input, 60)?;
+        let bridges = owned
+            .bridges
+            .insert(bridge::Bridges::new(&run.join("bridge.log")));
+        bridges.display(
+            &transport.tmp.join(".X11-unix/X0"),
+            &owned.frame,
+            input,
+            60,
+            Some(&run.join("controller.bin")),
+        )?;
+        transport.environment.insert(
+            "ARCADE_PAD_FILE".into(),
+            if self.kind == BackendKind::Wine {
+                "Z:\\run\\af\\controller.bin"
+            } else {
+                "/run/af/controller.bin"
+            }
+            .into(),
+        );
         if let Some(audio) = s
             .plan
             .env

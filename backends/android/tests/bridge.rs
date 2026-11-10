@@ -122,7 +122,10 @@ fn display_and_input_reach_the_app() {
     let frame = work.join("frame.bin");
     let input = format!("banana.test.{}.input", std::process::id());
     let mut bridges = Bridges::new(&work.join("bridge.log"));
-    bridges.display(&socket, &frame, &input, 60).unwrap();
+    let controller = work.join("controller.bin");
+    bridges
+        .display(&socket, &frame, &input, 60, Some(&controller))
+        .unwrap();
 
     // Paint the root window a known color.
     let x = client(&socket);
@@ -175,6 +178,18 @@ fn display_and_input_reach_the_app() {
     until("key press", || held(&x));
     client.write_all(b"k a 0\n").unwrap();
     until("key release", || !held(&x));
+    client.write_all(b"p 1 16 20000 -1234 0 0 0 255\n").unwrap();
+    let snapshot = || {
+        let bytes = std::fs::read(&controller).unwrap();
+        banana_input::pad::Snapshot::decode(&bytes, bytes[4..8].try_into().unwrap())
+    };
+    until("controller packet", || {
+        snapshot().is_some_and(|s| s.connected && s.pad.lx == 20000 && s.pad.rt == 255)
+    });
+    drop(client);
+    until("controller disconnect", || {
+        snapshot().is_some_and(|s| !s.connected && s.pad == banana_input::pad::Pad::default())
+    });
     assert_eq!(bridges.failure(), None);
     drop(bridges);
     let log = std::fs::read_to_string(work.join("bridge.log")).unwrap();

@@ -58,9 +58,10 @@ class InputBridge(private val name: String) : Closeable {
     private val knownKeys=mutableSetOf<String>()
     private val knownButtons=mutableSetOf<Int>()
     private var pointer=""
+    private var pad="p 0 0 0 0 0 0 0 0\n"
     @Synchronized private fun snapshot():String = buildString {
         knownKeys.forEach { append("k $it 0\n") }; knownButtons.forEach { append("b $it 0\n") }
-        append(pointer)
+        append(pointer); append(pad)
         heldKeys.forEach { append("k $it 1\n") }; heldButtons.forEach { append("b $it 1\n") }
     }
     @Synchronized private fun enqueue(message:String) {
@@ -77,7 +78,7 @@ class InputBridge(private val name: String) : Closeable {
                     val current=synchronized(this) { queue.clear(); snapshot() }
                     out.write(current.toByteArray(Charsets.US_ASCII)); out.flush()
                     while (running) {
-                        val first = queue.poll(200,TimeUnit.MILLISECONDS) ?: continue
+                        val first = queue.poll(200,TimeUnit.MILLISECONDS) ?: synchronized(this) { pad }
                         val batch = StringBuilder(first)
                         repeat(128) { queue.poll()?.let { batch.append(it) } }
                         out.write(batch.toString().toByteArray(Charsets.US_ASCII)); out.flush()
@@ -88,6 +89,7 @@ class InputBridge(private val name: String) : Closeable {
             finally { socket = null }
         }
     },"arcade-input").apply { start() }
+    @Synchronized fun controller(state:String) { pad=state; enqueue(pad) }
     @Synchronized fun move(x: Int, y: Int) { pointer="m $x $y\n"; enqueue(pointer) }
     @Synchronized fun button(button: Int, down: Boolean) {
         knownButtons.add(button)

@@ -49,6 +49,69 @@ pub struct Pad {
     pub pointer: Option<(u16, u16)>,
 }
 
+/// Fixed-width controller transport shared by Android and the guest readers.
+/// Two matching, even sequence words plus a second header read reject torn updates.
+pub const SNAPSHOT_SIZE: usize = 32;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Snapshot {
+    pub sequence: u32,
+    pub connected: bool,
+    pub pad: Pad,
+}
+
+impl Snapshot {
+    pub fn encode(self) -> [u8; SNAPSHOT_SIZE] {
+        let mut out = [0; SNAPSHOT_SIZE];
+        out[..4].copy_from_slice(b"BPAD");
+        out[4..8].copy_from_slice(&self.sequence.to_le_bytes());
+        out[8..12].copy_from_slice(&self.pad.buttons.to_le_bytes());
+        for (at, axis) in [
+            (12, self.pad.lx),
+            (14, self.pad.ly),
+            (16, self.pad.rx),
+            (18, self.pad.ry),
+        ] {
+            out[at..at + 2].copy_from_slice(&axis.to_le_bytes());
+        }
+        out[20] = self.pad.lt;
+        out[21] = self.pad.rt;
+        out[22] = u8::from(self.connected);
+        out[28..32].copy_from_slice(&self.sequence.to_le_bytes());
+        out
+    }
+
+    pub fn decode(bytes: &[u8], after: [u8; 4]) -> Option<Self> {
+        if bytes.len() != SNAPSHOT_SIZE || &bytes[..4] != b"BPAD" || bytes[22] > 1 {
+            return None;
+        }
+        let sequence = u32::from_le_bytes(bytes[4..8].try_into().ok()?);
+        if sequence & 1 != 0 || bytes[4..8] != bytes[28..32] || bytes[4..8] != after {
+            return None;
+        }
+        let axis = |at| i16::from_le_bytes([bytes[at], bytes[at + 1]]);
+        let connected = bytes[22] != 0;
+        let pad = if connected {
+            Pad::from_xinput(
+                u16::from_le_bytes([bytes[8], bytes[9]]),
+                bytes[20],
+                bytes[21],
+                axis(12),
+                axis(14),
+                axis(16),
+                axis(18),
+            )
+        } else {
+            Pad::default()
+        };
+        Some(Self {
+            sequence,
+            connected,
+            pad,
+        })
+    }
+}
+
 /// Full scale of [`Pad::pointer`].
 pub const POINTER_MAX: u16 = u16::MAX;
 
@@ -695,6 +758,37 @@ pub fn target_level(pad: &Pad, bindings: &[(u32, u32)], target: u32) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn controller_snapshots_reject_torn_updates_and_release_disconnects() {
+        let state = Snapshot {
+            sequence: 42,
+            connected: true,
+            pad: Pad::from_xinput(A as u16, 0, 255, -30000, 20000, 1234, -2345),
+        };
+        let bytes = state.encode();
+        assert_eq!(Snapshot::decode(&bytes, 42u32.to_le_bytes()), Some(state));
+        assert!(Snapshot::decode(&bytes, 44u32.to_le_bytes()).is_none());
+        assert!(Snapshot::decode(&bytes[..31], 42u32.to_le_bytes()).is_none());
+        let mut torn = bytes;
+        torn[28] = 44;
+        assert!(Snapshot::decode(&torn, 42u32.to_le_bytes()).is_none());
+        let odd = Snapshot {
+            sequence: 43,
+            ..state
+        }
+        .encode();
+        assert!(Snapshot::decode(&odd, 43u32.to_le_bytes()).is_none());
+        let off = Snapshot {
+            connected: false,
+            ..state
+        }
+        .encode();
+        assert_eq!(
+            Snapshot::decode(&off, 42u32.to_le_bytes()).unwrap().pad,
+            Pad::default()
+        );
+    }
 
     #[test]
     fn xinput_state_triggers_and_levels() {

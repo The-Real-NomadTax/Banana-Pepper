@@ -16,7 +16,12 @@ class GameActivity : Activity() {
     private lateinit var session:GameSession
     private lateinit var picture:GameView
     private lateinit var loading:TextView
-    private var input:InputBridge?=null
+    @Volatile private var input:InputBridge?=null
+    private lateinit var controller:HardwareController
+    private lateinit var game:JSONObject
+    private lateinit var leftPanel:View
+    private lateinit var rightPanel:View
+    private var menuOpen=false
     private var audio:AudioBridge?=null
     private var aim=-1
     private var secondary=-1
@@ -33,10 +38,11 @@ class GameActivity : Activity() {
     override fun onCreate(state:Bundle?) {
         Appearance.apply(this)
         super.onCreate(state)
-        val game=try { JSONObject(intent.getStringExtra("game")?:error("Choose a game from the library")) } catch(_:Exception) { finish(); return }
+        game=try { JSONObject(intent.getStringExtra("game")?:error("Choose a game from the library")) } catch(_:Exception) { finish(); return }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.attributes=window.attributes.apply { layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         session=GameSession(this)
+        controller=HardwareController(this) { input?.controller(it) }
         val root=FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         picture=GameView(this,session.frameFile) { handler.post { if(!closing)loading.visibility=View.GONE } }
         root.addView(picture,FrameLayout.LayoutParams(-1,-1).apply {
@@ -57,11 +63,14 @@ class GameActivity : Activity() {
         })
         right.addView(button("EXIT").apply { setOnClickListener { confirmExit() } })
         // Scrollable side controls remain reachable for every registered cabinet.
-        root.addView(ScrollView(this).apply { addView(left); isVerticalScrollBarEnabled=false },FrameLayout.LayoutParams(dp(124),-1,Gravity.START))
-        root.addView(ScrollView(this).apply { addView(right); isVerticalScrollBarEnabled=false },FrameLayout.LayoutParams(dp(124),-1,Gravity.END))
+        leftPanel=ScrollView(this).apply { addView(left); isVerticalScrollBarEnabled=false }
+        root.addView(leftPanel,FrameLayout.LayoutParams(dp(124),-1,Gravity.START))
+        rightPanel=ScrollView(this).apply { addView(right); isVerticalScrollBarEnabled=false }
+        root.addView(rightPanel,FrameLayout.LayoutParams(dp(124),-1,Gravity.END))
         loading=TextView(this).apply { text="Starting ${game.getString("title")}…"; textSize=16f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; setPadding(dp(140),0,dp(140),0) }
         root.addView(loading,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER))
         setContentView(root)
+        updateControls()
         window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         worker.execute {
             try {
@@ -112,16 +121,50 @@ class GameActivity : Activity() {
         layoutParams=LinearLayout.LayoutParams(-1,dp(48)).apply { topMargin=dp(6); bottomMargin=dp(6) }
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
-    private fun confirmExit() { release(); AlertDialog.Builder(this).setMessage("Close this game?").setPositiveButton("Close") { _,_->finish() }.setNegativeButton("Keep playing",null).show() }
-    @Deprecated("Platform back callback") override fun onBackPressed() { confirmExit() }
+    private fun confirmExit() { release(); controller.reset(); AlertDialog.Builder(this).setMessage("Close this game?").setPositiveButton("Close") { _,_->finish() }.setNegativeButton("Keep playing",null).show() }
+    private fun updateControls() {
+        release()
+        val visible=ScreenControls.visible(this,game.getString("id"))
+        leftPanel.visibility=if(visible)View.VISIBLE else View.GONE
+        rightPanel.visibility=leftPanel.visibility
+        picture.layoutParams=(picture.layoutParams as FrameLayout.LayoutParams).apply { marginStart=if(visible)dp(124) else 0; marginEnd=marginStart }
+        loading.setPadding(if(visible)dp(140) else dp(16),0,if(visible)dp(140) else dp(16),0)
+    }
+    private fun menu() {
+        if(menuOpen || failed)return
+        menuOpen=true; release(); controller.reset()
+        val visible=ScreenControls.visible(this,game.getString("id"))
+        val actions=game.getJSONArray("controls")
+        val labels=mutableListOf(if(visible)"Hide on-screen controls" else "Show on-screen controls")
+        for(i in 0 until actions.length())labels.add(actions.getJSONObject(i).getString("label"))
+        labels.add("Close game")
+        AlertDialog.Builder(this).setTitle("Game menu").setItems(labels.toTypedArray()) { _,which ->
+            when(which) {
+                0->{ ScreenControls.save(this,game.getString("id"),!visible); updateControls() }
+                labels.lastIndex->confirmExit()
+                else->{ val key=actions.getJSONObject(which-1).getString("key"); input?.key(key,true); handler.postDelayed({input?.key(key,false)},250) }
+            }
+        }.setNegativeButton("Resume",null).create().apply { setOnDismissListener { menuOpen=false }; show() }
+    }
+    override fun dispatchKeyEvent(event:KeyEvent):Boolean {
+        if(!::controller.isInitialized)return super.dispatchKeyEvent(event)
+        if(event.keyCode==KeyEvent.KEYCODE_BUTTON_MODE || event.keyCode==KeyEvent.KEYCODE_MENU) {
+            if(event.action==KeyEvent.ACTION_UP)menu(); return true
+        }
+        if(!menuOpen && !failed && controller.key(event))return true
+        return super.dispatchKeyEvent(event)
+    }
+    override fun onGenericMotionEvent(event:MotionEvent):Boolean = if(!menuOpen && !failed && ::controller.isInitialized && controller.motion(event))true else super.onGenericMotionEvent(event)
+    @Deprecated("Platform back callback") override fun onBackPressed() { menu() }
+    override fun onWindowFocusChanged(hasFocus:Boolean) { super.onWindowFocusChanged(hasFocus); if(!hasFocus && ::controller.isInitialized) { release(); controller.reset() } }
     private fun showError(message:String) {
         if(failed || isFinishing || isDestroyed)return
         failed=true; loading.visibility=View.GONE; release()
         AlertDialog.Builder(this).setTitle("Game session").setMessage(message).setCancelable(false).setPositiveButton("Back to library") { _,_->finish() }.show()
     }
-    override fun onPause() { release(); super.onPause() }
+    override fun onPause() { release(); if(::controller.isInitialized)controller.reset(); super.onPause() }
     override fun onDestroy() {
-        closing=true; handler.removeCallbacksAndMessages(null)
+        closing=true; if(::controller.isInitialized)controller.close(); handler.removeCallbacksAndMessages(null)
         if(::session.isInitialized)worker.execute {
             session.stop(); input?.close(); audio?.close()
         }

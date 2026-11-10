@@ -258,7 +258,12 @@ class MainActivity : Activity() {
                 content.addView(text("Files are copied into app storage. Original files stay untouched. Importing an archive keeps it as an archive.",14,muted))
             }
             "Controls"->{
-                content.addView(text("Android sessions use one player with touch aim and cabinet buttons. Controller device selection and two-player input are unavailable on Android.",14,muted).apply { setPadding(0,dp(16),0,dp(8)) })
+                content.addView(Switch(this).apply {
+                    text="Show on-screen controls"; setTextColor(ink)
+                    isChecked=ScreenControls.visible(this@MainActivity,game.getString("id"))
+                    setOnCheckedChangeListener { _,checked->ScreenControls.save(this@MainActivity,game.getString("id"),checked) }
+                })
+                content.addView(text("Android gamepads use the bindings below for player one. Touch aim and cabinet buttons also work. Press Android Back or the controller Menu button for the game menu.",14,muted).apply { setPadding(0,dp(16),0,dp(8)) })
                 content.addView(text(data.optString("control_note",""),14,muted))
                 val controls=data.getJSONArray("controls")
                 for(i in 0 until controls.length()) {

@@ -7,6 +7,7 @@ description = "Android Box64/Wine process and display transport for shared mount
 [dependencies]
 banana-api.workspace = true
 banana-content.workspace = true
+banana-input.workspace = true
 
 # The display/audio bridges (also built on Linux, where their tests run).
 [target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]

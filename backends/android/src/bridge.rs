@@ -78,9 +78,11 @@ impl Bridges {
         frame: &Path,
         input: &str,
         fps: u32,
+        controller: Option<&Path>,
     ) -> Result<(), String> {
         let capture = connect(x_socket)?;
-        let injector = Injector::new(connect(x_socket)?)?;
+        let controller = controller.map(ControllerFile::new).transpose()?;
+        let injector = Injector::new(connect(x_socket)?, controller)?;
         let listener = UnixListener::bind_addr(&abstract_address(input)?)
             .map_err(|e| format!("Cannot listen for Android input on {input}: {e}"))?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -400,16 +402,82 @@ fn shared_segment(
     Ok((seg, memory))
 }
 
+/// One controller snapshot, published with a seqlock in disposable session state.
+struct ControllerFile {
+    file: File,
+    sequence: u32,
+}
+impl ControllerFile {
+    fn new(path: &Path) -> Result<Self, String> {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        file.set_len(banana_input::pad::SNAPSHOT_SIZE as u64)
+            .map_err(|e| e.to_string())?;
+        let mut state = Self { file, sequence: 0 };
+        state.publish(false, banana_input::pad::Pad::default())?;
+        Ok(state)
+    }
+    fn publish(&mut self, connected: bool, pad: banana_input::pad::Pad) -> Result<(), String> {
+        use std::os::unix::fs::FileExt;
+        self.sequence = self.sequence.wrapping_add(2);
+        let bytes = banana_input::pad::Snapshot {
+            sequence: self.sequence,
+            connected,
+            pad,
+        }
+        .encode();
+        let write = |bytes: &[u8], at| self.file.write_all_at(bytes, at).map_err(|e| e.to_string());
+        write(&(self.sequence | 1).to_le_bytes(), 4)?;
+        write(&bytes[..4], 0)?;
+        write(&bytes[8..], 8)?;
+        write(&bytes[4..8], 4)
+    }
+    fn line(&mut self, line: &str) -> Result<(), String> {
+        let values: Vec<i32> = line
+            .split_ascii_whitespace()
+            .skip(1)
+            .map(|v| {
+                v.parse()
+                    .map_err(|_| "Invalid controller snapshot".to_owned())
+            })
+            .collect::<Result<_, _>>()?;
+        if values.len() != 8
+            || !(0..=1).contains(&values[0])
+            || !(0..=0x3ffff).contains(&values[1])
+            || values[2..6].iter().any(|v| !(-32768..=32767).contains(v))
+            || values[6..].iter().any(|v| !(0..=255).contains(v))
+        {
+            return Err("Invalid controller snapshot".into());
+        }
+        let pad = banana_input::pad::Pad::from_xinput(
+            values[1] as u16,
+            values[6] as u8,
+            values[7] as u8,
+            values[2] as i16,
+            values[3] as i16,
+            values[4] as i16,
+            values[5] as i16,
+        );
+        self.publish(values[0] != 0, pad)
+    }
+}
+
 /// Injects input lines with XTest:
 /// `m X Y` pointer position, `b N 1|0` button, `k NAME 1|0` key.
 struct Injector {
     connection: RustConnection,
     root: xproto::Window,
     keycodes: HashMap<u32, u8>,
+    controller: Option<ControllerFile>,
 }
 
 impl Injector {
-    fn new(connection: RustConnection) -> Result<Self, String> {
+    fn new(connection: RustConnection, controller: Option<ControllerFile>) -> Result<Self, String> {
         connection
             .extension_information(x11rb::protocol::xtest::X11_EXTENSION_NAME)
             .map_err(|e| e.to_string())?
@@ -433,10 +501,18 @@ impl Injector {
             connection,
             root,
             keycodes,
+            controller,
         })
     }
 
-    fn handle(&self, line: &str) -> Result<(), String> {
+    fn handle(&mut self, line: &str) -> Result<(), String> {
+        if line.starts_with("p ") {
+            return self
+                .controller
+                .as_mut()
+                .ok_or("Controller transport is unavailable")?
+                .line(line);
+        }
         let mut words = line.split_ascii_whitespace();
         let (kind, a, b) = (words.next(), words.next(), words.next());
         let pressed = |v: Option<&str>| v.map(|v| v != "0");
@@ -525,14 +601,16 @@ fn serve(
 ) {
     let mut reader = BufReader::new(client);
     let mut line = String::new();
+    let mut sent_controller = false;
     while !stop.load(Ordering::Relaxed) {
         match reader.read_line(&mut line) {
-            Ok(0) => return,
+            Ok(0) => break,
             Ok(_) if line.ends_with('\n') => {
+                sent_controller |= line.starts_with("p ");
                 let result = injector
                     .lock()
                     .map_err(|_| "input lock poisoned".to_owned())
-                    .and_then(|i| i.handle(line.trim()));
+                    .and_then(|mut i| i.handle(line.trim()));
                 if let Err(e) = result {
                     note(log, &e);
                 }
@@ -540,7 +618,14 @@ fn serve(
             }
             Ok(_) => {}
             Err(e) if timed_out(&e) => {}
-            Err(_) => return,
+            Err(_) => break,
+        }
+    }
+    if sent_controller {
+        if let Ok(mut injector) = injector.lock() {
+            if let Some(controller) = &mut injector.controller {
+                let _ = controller.publish(false, banana_input::pad::Pad::default());
+            }
         }
     }
 }
@@ -613,6 +698,40 @@ pub fn keysym(name: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn controller_packets_validate_ranges_and_publish_disconnects() {
+        let path = std::env::temp_dir().join(format!("banana-controller-{}", std::process::id()));
+        let mut file = ControllerFile::new(&path).unwrap();
+        file.line("p 1 16 -32000 1234 2345 -3456 0 255").unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let snapshot =
+            banana_input::pad::Snapshot::decode(&bytes, bytes[4..8].try_into().unwrap()).unwrap();
+        assert!(
+            snapshot
+                .pad
+                .held(banana_input::pad::START | banana_input::pad::RT)
+        );
+        assert_eq!(snapshot.pad.lx, -32000);
+        for bad in [
+            "p 1 16 40000 0 0 0 0 0",
+            "p 1 16 0 0 0 0 -1 0",
+            "p 2 0 0 0 0 0 0 0",
+            "p 1",
+        ] {
+            assert!(file.line(bad).is_err());
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        }
+        file.publish(false, banana_input::pad::Pad::default())
+            .unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert!(
+            !banana_input::pad::Snapshot::decode(&bytes, bytes[4..8].try_into().unwrap())
+                .unwrap()
+                .connected
+        );
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn names_resolve_to_x_keysyms() {

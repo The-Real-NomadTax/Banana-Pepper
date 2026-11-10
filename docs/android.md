@@ -23,9 +23,11 @@ Per-game Game files, Controls, Graphics and Audio pages use the registry’s
 capabilities and the shared validated `settings.cfg` / `controls.cfg` files.
 Resolution, VSync, renderer, supported crosshair styles/sizes and sound apply to
 the next launch. Cabinet key bindings also drive the touch buttons. Android
-sessions currently force one player with touch/pointer input and windowed guest
-presentation; desktop controller/device, backend and PulseAudio sink selectors
-are therefore not offered. Sound uses Android’s media output. Games without an
+sessions use one player with touch/pointer input and Android gamepads, with
+windowed guest presentation. Desktop device, backend and PulseAudio sink
+selectors are not offered. The Controls page saves on-screen control visibility
+per game. Android Back or controller Menu opens the game menu, including the
+visibility toggle, cabinet switches and exit even when the side controls are hidden. Sound uses Android’s media output. Games without an
 Android profile appear in the global catalog with Android unavailable and cannot
 be launched or imported. JSON reports use Android’s document picker; session logs
 are available from the menu.
@@ -239,3 +241,14 @@ dangling `pmuser` symlink were omitted on Android external storage. Phone-only s
 from the removed installation have not been recovered.
 
 Big Buck World has an experimental profile and shares Pro's guest input modules, but has not been run on an Android device. Its supplied `hasp/` corpus stays in the source view; its prepared libstdc++5 dependency must also be present under `opt/arcade/dependencies/big-buck-world`. Desktop validation does not validate the tracer/Box32 path.
+
+## Android gamepad transport
+
+Kotlin reads standard Android gamepad buttons, both sticks, hats and analog or
+digital triggers into the shared XInput-style Pad model. The input socket sends
+`p connected buttons lx ly rx ry lt rt` snapshots with a 200 ms heartbeat. The
+backend publishes a sequenced 32-byte session file at `/run/af/controller.bin`
+(`ARCADE_PAD_FILE`; Wine uses its Z: path). Linux and Windows guest device readers
+merge this into player one; existing title bindings and `session::Players` still
+own per-frame actions and aiming. Focus loss, removal and transport disconnect
+release input; guest readers neutralize unchanged snapshots after one second.

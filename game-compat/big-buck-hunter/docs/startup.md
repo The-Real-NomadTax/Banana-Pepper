@@ -113,6 +113,10 @@ app credentials for PulseAudio authentication.
 Device checks reached calibration, tracking and rendered attract/high-score
 screens. Touch Test and Start switches were exercised with brief held presses.
 The game submitted non-silent PCM and Android reported an active 48 kHz AudioTrack.
-Full scored hunts, physical controls, high-score persistence and long sessions
-remain unverified on the Thor. Source files were neither changed nor extracted;
+A follow-up on 2026-11-10 confirmed the Thor’s Start, Select, both sticks and
+triggers with the Android Pad transport. On-screen controls can be hidden per
+game; Android Back/Menu retains access to Test, Start and exit. One session
+stopped with code 255 after a calibration shot; the second run and a repeated
+target shot stayed running. The intermittent exit is unexplained. Full scored
+hunts, high-score persistence and long sessions remain unverified on the Thor. Source files were neither changed nor extracted;
 temporary diagnostics were removed and the original sound setting was restored.
