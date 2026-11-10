@@ -41,6 +41,8 @@ Keyboard transport uses bounded, sequenced frames with focus state, held sources
 
 Configuration, durable overlays/dependencies, logs/captured records, and disposable caches use separate per-user directories. Resources are resolved from the package marker or development artifact catalog. Installed applications never fall back to a developer checkout for missing resources.
 
+Android tool updates bind the current packaged Box64 into the guest executable path, and the runtime stamp includes the tracer. Fake-root Unix credential messages carry real app credentials to the kernel, while guests continue seeing the emulated identity.
+
 Legacy imports are declared by each game. Captured state is imported before planning; saves are imported after the overlay opens. An import ledger makes retries idempotent. Conflicts retain both copies. Old staged images, extracted assets and toolchains are not imported or deleted.
 
 Android uses the same view preparation and sessions behind its native Kotlin UI. The library mirrors desktop collection navigation and themes; settings and cabinet binding edits cross JSON/JNI into the same Rust validators and session configuration. A Rust ptrace tracer (`banana-tracer`) brokers filesystem operations into the view and provides transient memfd backing for mapped ranges, without an OS mount or extracted game files. Generic Rust supervision owns Box64/Wine, Xvfb and frame/audio transports. See `android.md` for current limits and validation. Further Water game capabilities remain separate work.

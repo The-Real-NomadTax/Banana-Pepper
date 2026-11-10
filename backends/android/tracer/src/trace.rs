@@ -199,6 +199,7 @@ fn traced_calls(view: bool, fake_root: bool) -> Vec<i64> {
     ];
     if fake_root {
         calls.extend([
+            nr::sendmsg,
             nr::getuid,
             nr::geteuid,
             nr::getgid,
@@ -1039,6 +1040,9 @@ impl Tracer {
                     size: args[1],
                 }
             }
+            c if self.options.fake_root && c == nr::sendmsg => {
+                return self.send_credentials(tid, args, regs, scratch);
+            }
             c if c == nr::bind || c == nr::connect => {
                 return self.socket_address(tid, call == nr::connect, args, regs, scratch);
             }
@@ -1193,6 +1197,72 @@ impl Tracer {
         regs.write(tid).map_err(errno)?;
         self.executing.insert(tgid, plan.program);
         Ok(exit)
+    }
+
+    /// A fake root identity cannot be sent to the kernel as SCM_CREDENTIALS:
+    /// the kernel checks it against the real app uid/gid. Keep the guest's
+    /// buffers intact and substitute real credentials only in a scratch copy.
+    fn send_credentials(
+        &self,
+        tid: i32,
+        args: [u64; 6],
+        mut regs: Regs,
+        mut scratch: Scratch,
+    ) -> Result<Exit, i32> {
+        if args[1] == 0 {
+            return Ok(Exit::default());
+        }
+        // Both supported tracee ABIs (AArch64 and x86-64) use this msghdr layout.
+        let mut message = [0u8; 56];
+        mem::read(tid, args[1], &mut message).map_err(errno)?;
+        let pointer = u64::from_ne_bytes(message[32..40].try_into().unwrap());
+        let length = u64::from_ne_bytes(message[40..48].try_into().unwrap());
+        if pointer == 0 || length == 0 {
+            return Ok(Exit::default());
+        }
+        if length > 64 * 1024 {
+            return Err(libc::EMSGSIZE);
+        }
+        let mut control = vec![0; length as usize];
+        mem::read(tid, pointer, &mut control).map_err(errno)?;
+        let mut at = 0;
+        let mut changed = false;
+        while control.len() - at >= 16 {
+            let size = u64::from_ne_bytes(control[at..at + 8].try_into().unwrap()) as usize;
+            if size < 16 || size > control.len() - at {
+                // Leave malformed ancillary data to the kernel's validator.
+                return Ok(Exit::default());
+            }
+            let level = i32::from_ne_bytes(control[at + 8..at + 12].try_into().unwrap());
+            let kind = i32::from_ne_bytes(control[at + 12..at + 16].try_into().unwrap());
+            if level == libc::SOL_SOCKET && kind == libc::SCM_CREDENTIALS && size == 28 {
+                for (offset, real) in [(20, self.uid), (24, self.gid)] {
+                    let field = &mut control[at + offset..at + offset + 4];
+                    if field == 0u32.to_ne_bytes() && real != 0 {
+                        field.copy_from_slice(&real.to_ne_bytes());
+                        changed = true;
+                    }
+                }
+            }
+            let next = at + ((size + 7) & !7);
+            if next > control.len() {
+                break;
+            }
+            at = next;
+        }
+        if !changed {
+            return Ok(Exit::default());
+        }
+        let control_pointer = scratch.push(&control);
+        message[32..40].copy_from_slice(&control_pointer.to_ne_bytes());
+        let message_pointer = scratch.push(&message);
+        scratch.commit().map_err(errno)?;
+        regs.set_arg(1, message_pointer);
+        regs.write(tid).map_err(errno)?;
+        Ok(Exit {
+            restore: vec![(1, args[1])],
+            ..Exit::default()
+        })
     }
 
     /// AF_UNIX path addresses for bind and connect.

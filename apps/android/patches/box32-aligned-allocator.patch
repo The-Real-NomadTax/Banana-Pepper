@@ -1,0 +1,32 @@
+--- a/src/custommem.c
++++ b/src/custommem.c
+@@ -1209,10 +1209,10 @@
+ 
+ void* internal_customMemAligned(size_t align, size_t size, int is32bits)
+ {
++    if(align<8) align = 8;
+     size_t align_mask = align-1;
+     size_t init_size = (size+align_mask)&~align_mask;
+     size = roundSize(size);
+-    if(align<8) align = 8;
+     if(size<=64 && align<=64)
+         return map64_customMalloc(size, is32bits);
+     if(size<=128 && align<=128)
+@@ -1230,7 +1230,7 @@
+             uintptr_t empty_size = 0;
+             if(aligned_p!=p)
+                 empty_size = aligned_p-p;
+-            if(empty_size<=sizeof(blockmark_t)) {
++            while(empty_size && empty_size<sizeof(blockmark_t)) {
+                 empty_size += align;
+                 aligned_p += align;
+             }
+@@ -1332,7 +1332,7 @@
+     size_t empty_size = 0;
+     if(aligned_p!=(uintptr_t)p+sizeof(blockmark_t))
+         empty_size = aligned_p-sizeof(blockmark_t)-(uintptr_t)p;
+-    if(empty_size<=sizeof(blockmark_t)) {
++    while(empty_size && empty_size<sizeof(blockmark_t)) {
+         empty_size += align;
+         aligned_p += align;
+     }

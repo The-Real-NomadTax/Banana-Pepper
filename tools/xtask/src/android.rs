@@ -23,6 +23,7 @@ const KOTLIN: (&str, &str) = (
 
 const USAGE: &str = "cargo xtask android <command>
   all          every step below that this host can run, then the APK
+  allocator-probe  build the game-free ELF32 allocator regression probe (Linux gcc -m32)
   kotlin       pinned Kotlin compiler (build/kotlin-2.2.21)
   wine         pinned Wine WoW64 build (build/wine)
   x64-libs     Debian x86-64 libstdc++/libgcc_s for Box64's Wine side
@@ -39,6 +40,7 @@ pub fn main(args: &[String]) -> Result<()> {
     match args.as_slice() {
         ["all"] => all(),
         ["kotlin"] => kotlin().map(drop),
+        ["allocator-probe"] => crate::fixtures::android_allocator(),
         ["wine"] => wine(),
         ["x64-libs"] => x64_libs(),
         ["box64"] => crate::box64::build(),

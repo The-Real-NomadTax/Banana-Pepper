@@ -49,3 +49,18 @@ pub fn water() -> Result<()> {
         "game/lib/libbanana_plugin.so",
     ]))
 }
+
+/// Build a game-free Box32 allocator regression probe for an Android runtime.
+pub fn android_allocator() -> Result<()> {
+    let output = crate::util::android_build().join("diagnostics/box32-allocator");
+    std::fs::create_dir_all(output.parent().unwrap()).map_err(|e| e.to_string())?;
+    run(Command::new("gcc")
+        .args([
+            "-m32", "-O1", "-D_GNU_SOURCE", "-fno-builtin", "-fno-pie", "-no-pie",
+        ])
+        .arg(root().join("backends/android/tests/fixtures/box32-allocator.c"))
+        .arg("-o")
+        .arg(&output))?;
+    println!("Box32 allocator probe: {}", output.display());
+    Ok(())
+}

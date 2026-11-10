@@ -99,3 +99,20 @@ Cabinet mixer writes are acknowledged without changing the host's master volume.
 Verification: the private progression test was routed to a temporary null sink and that sink alone was captured to `runtime/big-buck/audio-test.wav`. The capture was stereo 16-bit 24000 Hz, 1,277,952 frames (53.248 seconds), with a peak sample of 16,289 and RMS 1,632.06. The latest game session logged zero sound-load failures, zero no-free-player errors and zero unsupported audio ioctls. The temporary sink was then removed. The game was relaunched on the normal desktop output and its named playback stream was confirmed active and unmuted.
 
 Native i686 tests cover OSS negotiation, null argument rejection, unsupported format rejection, the variadic ABI, and unaffected ordinary file creation/write/close behavior. API reference: [PulseAudio Simple API](https://www.freedesktop.org/software/pulseaudio/doxygen/simple.html).
+
+## AYN Thor with the composed view (2026-11-09)
+
+The Android app reproduced exit 139 before window creation with this build in a
+ZArchive. The failure was in Box32’s generic aligned allocator, reached while
+native Mesa/LLVM loaded. `apps/android/patches/box32-aligned-allocator.patch` fixes
+short alignment prefixes; no additional title transform was needed. Android
+sessions now use the current APK-packaged Box64 even when the rootfs is unchanged.
+A separate generic tracer correction translates fake-root SCM_CREDENTIALS to real
+app credentials for PulseAudio authentication.
+
+Device checks reached calibration, tracking and rendered attract/high-score
+screens. Touch Test and Start switches were exercised with brief held presses.
+The game submitted non-silent PCM and Android reported an active 48 kHz AudioTrack.
+Full scored hunts, physical controls, high-score persistence and long sessions
+remain unverified on the Thor. Source files were neither changed nor extracted;
+temporary diagnostics were removed and the original sound setting was restored.

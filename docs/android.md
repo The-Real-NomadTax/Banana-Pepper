@@ -172,12 +172,42 @@ the tracer's tests run a shell, coreutils and Python through it against a real
 view server. They cover view reads, writes, listing, mappings, rename and
 persistence, a view cwd, exec of a view program, and descriptor sharing across
 dup and children. Desktop provider, migration and overlay tests exercise the same
-View implementation. The tracer's AArch64 code has not yet run on a device.
+View implementation. The AArch64 tracer now boots Big Buck Hunter Pro on the AYN Thor; see the device follow-up below for verified limits.
 
 The previous Android runner had verified Big Buck gameplay on a Galaxy S24 FE;
-that result does not certify this new namespace path. All migrated Android profiles
-are experimental until the rebuilt APK is tested on real devices. Rootfs/Box64/Wine
+that result does not certify this new namespace path. Other migrated Android profiles remain experimental and need separate
+real-device validation. Rootfs/Box64/Wine
 runtime inputs and a physical-device run are required for end-to-end APK validation.
+
+### AYN Thor startup follow-up (2026-11-09)
+
+The Thor reproduced exit 139 before Big Buck Hunter Pro created its window.
+Box32’s aligned allocator could split an already aligned block with an 8-byte
+prefix, overlapping its 16-byte bookkeeping header. A later native Mesa/LLVM
+allocation walked the corrupt free list. The pinned Box64 build now applies
+`box32-aligned-allocator.patch`: alignment is normalized before masking, an
+already aligned block needs no prefix, and any prefix must fit a complete header.
+The game-free probe built by `cargo xtask android allocator-probe` crashes the
+original Box64 and prints `BOX32_ALIGNED_ALLOCATOR_OK` with the fixed build.
+
+Sessions bind the APK’s current `opt/box64` over `/usr/local/bin/box64`, so a tool
+update cannot accidentally execute the older rootfs copy. The installer’s tool
+stamp includes the tracer binary as well as the tools directory.
+
+The tracer’s fake-root mode also rewrites fake UID/GID values in `sendmsg`
+`SCM_CREDENTIALS` to the real app credentials in a scratch copy. The kernel rejects
+fake root credentials sent by an ordinary Android app; this prevented PulseAudio
+clients from authenticating. The guest buffers, PID and other ancillary data
+(including passed descriptors) remain intact. A real Unix-socket regression test
+covers credential and descriptor delivery together.
+
+On the Thor, the fixed runtime opened the ZArchive-backed game, rendered its
+calibration/tracking and attract screens, accepted touch cabinet switches, and
+submitted non-silent PCM through PulseAudio to an active Android AudioTrack.
+Test then Start leaves the supplied invalid-calibration prompt; brief held
+presses were used for the switch checks. Full scored hunts, physical gamepad
+mapping, high-score persistence and long-session performance were not validated.
+Game source content was neither modified nor extracted.
 
 ### SM-S721U device follow-up (2026-11-07)
 

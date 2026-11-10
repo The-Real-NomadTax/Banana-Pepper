@@ -265,6 +265,9 @@ pub fn missing_runtime(files: &Path) -> Vec<String> {
         Ok(_) => missing.push("a tracer speaking view protocol 2 (reinstall the runtime)".into()),
         Err(_) => missing.push("the banana-tracer executable".into()),
     }
+    if !files.join("opt/box64").is_file() {
+        missing.push("the packaged Box64 runtime".into());
+    }
     if !files.join("rootfs/usr/bin/Xvfb").is_file() {
         missing.push("the X11 runtime".into());
     }
@@ -348,6 +351,9 @@ impl Transport {
             (self.run.clone(), "/run/af"),
             (self.state.clone(), "/work"),
             (self.resources.clone(), "/opt/arcade"),
+            // APK tool updates must replace the executable used by sessions,
+            // even when the much larger rootfs image has not changed.
+            (self.resources.join("box64"), "/usr/local/bin/box64"),
         ] {
             command.arg("-b").arg(format!("{}:{guest}", host.display()));
         }

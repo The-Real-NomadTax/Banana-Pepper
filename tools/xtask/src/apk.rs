@@ -99,7 +99,7 @@ pub fn build() -> Result<()> {
         fs::copy(&rootfs, assets.join("rootfs.tar.gz")).ctx("rootfs")?;
     }
     fs::write(assets.join("version.txt"), format!("{}\n", &sha256_file(&rootfs)?[..16])).ctx("version")?;
-    fs::write(assets.join("tools-version.txt"), format!("{}\n", tools_version(&tools)?)).ctx("version")?;
+    fs::write(assets.join("tools-version.txt"), format!("{}\n", tools_version(&tools, &tracer)?)).ctx("version")?;
 
     fs::copy(
         root.join("target/aarch64-linux-android/release/libbanana_ffi.so"),
@@ -241,9 +241,9 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The installer's tools stamp: a digest of every tools file and its hash.
-fn tools_version(tools: &Path) -> Result<String> {
-    let mut listing = String::new();
+/// The installer must refresh the tracer even if the rootfs and tools are unchanged.
+fn tools_version(tools: &Path, tracer: &Path) -> Result<String> {
+    let mut listing = format!("{}  banana-tracer\n", sha256_file(tracer)?);
     for file in files(tools)? {
         let relative = file.strip_prefix(tools).ctx("tools")?.to_string_lossy().replace('\\', "/");
         listing.push_str(&format!("{}  ./{relative}\n", sha256_file(&file)?));
@@ -380,6 +380,19 @@ fn append(zip: &[u8], entries: &[Addition]) -> Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tracer_only_updates_refresh_the_installed_runtime() {
+        let work = tempfile::tempdir().unwrap();
+        let tools = work.path().join("tools");
+        let tracer = work.path().join("banana-tracer");
+        std::fs::create_dir(&tools).unwrap();
+        std::fs::write(tools.join("box64"), b"unchanged emulator").unwrap();
+        std::fs::write(&tracer, b"old tracer").unwrap();
+        let before = super::tools_version(&tools, &tracer).unwrap();
+        std::fs::write(&tracer, b"fixed tracer").unwrap();
+        assert_ne!(before, super::tools_version(&tools, &tracer).unwrap());
+    }
+
     #[test]
     fn appended_entries_read_back_alongside_existing_ones() {
         use std::io::{Read, Write};

@@ -28,6 +28,8 @@ Wangan Midnight Maximum Tune 6R (64-bit, Wine on Linux) is in bring-up: it boots
 
 Big Buck World 1.20 has its own compatibility entry and shares Pro's JAMMA/GLUT input implementation. See its [setup and verification notes](game-compat/big-buck-world/docs/startup.md).
 
+Android startup fixes for the AYN Thor are documented in [the Android verification notes](docs/android.md#ayn-thor-startup-follow-up-2026-11-09). Rebuild Box64 and the APK together to receive the allocator and audio credential fixes.
+
 Android mirrors the desktop library, per-game settings menus and 18 themes with touch-friendly layouts. Existing ZArchives can be imported; ZAR conversion stays on desktop.
 
 ## Storage

@@ -134,3 +134,33 @@ fn exit_status_and_kill_on_exit() {
         "the background sleep outlived the command"
     );
 }
+
+#[test]
+fn fake_root_credentials_can_authenticate_unix_sockets() {
+    let guest = Guest::new("credentials");
+    let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
+    let script = format!(
+        r#"python3 -c '
+import array, os, socket, struct
+assert os.getuid() == os.getgid() == 0
+left, right = socket.socketpair()
+right.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+read, write = os.pipe()
+os.write(write, b"rights")
+credentials = struct.pack("3i", os.getpid(), os.getuid(), os.getgid())
+left.sendmsg([b"x"], [(socket.SOL_SOCKET, socket.SCM_CREDENTIALS, credentials),
+                    (socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [read]))])
+data, ancillary, flags, address = right.recvmsg(1, 128)
+assert data == b"x"
+for level, kind, value in ancillary:
+    if kind == socket.SCM_CREDENTIALS:
+        assert struct.unpack("3i", value) == (os.getpid(), {uid}, {gid})
+    elif kind == socket.SCM_RIGHTS:
+        assert os.read(struct.unpack("i", value)[0], 6) == b"rights"
+assert {{kind for level, kind, value in ancillary}} == {{socket.SCM_CREDENTIALS, socket.SCM_RIGHTS}}
+assert struct.unpack("3i", credentials) == (os.getpid(), 0, 0)
+print("CREDENTIALS_OK")'
+"#
+    );
+    assert_eq!(stdout(&guest.run(&script)), "CREDENTIALS_OK\n");
+}
