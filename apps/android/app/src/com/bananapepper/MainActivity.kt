@@ -268,8 +268,7 @@ class MainActivity : Activity() {
                 val controls=data.getJSONArray("controls")
                 for(i in 0 until controls.length()) {
                     val action=controls.getJSONObject(i)
-                    if(action.getBoolean("pad_only"))continue
-                    content.addView(button(action.getString("label")+": "+action.getString("value"),Appearance.control,ink).apply { setOnClickListener { editBinding(game,action) } })
+                    content.addView(button(action.getString("label")+": "+action.getString("value"),Appearance.control,ink).apply { setOnClickListener { captureBinding(game,action,data.getJSONArray("pad_buttons")) } })
                 }
                 if(controls.length()>0)content.addView(button("Reset controls",Appearance.control,ink).apply { setOnClickListener { confirmReset(game,"controls") } })
             }
@@ -330,6 +329,21 @@ class MainActivity : Activity() {
     }
     private fun confirmReset(game:JSONObject,kind:String) {
         AlertDialog.Builder(this).setMessage("Reset ${if(kind=="controls")"controls" else "graphics and audio"} to defaults?").setPositiveButton("Reset") { _,_->loadSettings(game,JSONObject().put("reset",kind)) }.setNegativeButton("Cancel",null).show()
+    }
+    private fun captureBinding(game:JSONObject,action:JSONObject,buttons:JSONArray) {
+        BindingCaptureDialog(this,action,buttons,{ name,dialog ->
+            // Replace the same device type while keeping the other type usable.
+            val pad=name.startsWith("Pad")
+            val retained=action.getString("value").split(',').map { it.trim() }.filter { it.isNotEmpty() && it.startsWith("Pad")!=pad }
+            val value=(retained+name).joinToString(", ")
+            worker.execute {
+                try {
+                    RustBackend.call("settings",JSONObject().put("files",filesDir.path).put("id",game.getString("id")).put("binding",action.getString("id")).put("value",value))
+                    val updated=RustBackend.catalog(this@MainActivity)
+                    handler.post { if(!isDestroyed) { entries=updated; renderCards(); dialog.saved(null); loadSettings(game) } }
+                } catch(e:Exception) { handler.post { if(!isDestroyed)dialog.saved(e.message?:e.toString()) } }
+            }
+        },{ editBinding(game,action) }).show()
     }
     private fun editBinding(game:JSONObject,action:JSONObject) {
         val input=EditText(this).apply { setText(action.getString("value")); setTextColor(ink); setSingleLine(); hint="Enter, Space, F1…"; contentDescription="Keys for "+action.getString("label") }

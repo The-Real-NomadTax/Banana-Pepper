@@ -22,7 +22,12 @@ the collection on first use of the new UI.
 Per-game Game files, Controls, Graphics and Audio pages use the registry’s
 capabilities and the shared validated `settings.cfg` / `controls.cfg` files.
 Resolution, VSync, renderer, supported crosshair styles/sizes and sound apply to
-the next launch. Cabinet key bindings also drive the touch buttons. Android
+the next launch. Selecting an action opens press-to-bind for Android gamepad
+buttons, triggers, D-pad or keyboard keys; controller-only actions are included.
+A capture replaces bindings of the same type and keeps the other type. Back or
+Escape cancels, and Type names retains the comma-separated editor. Capture times
+out after 15 seconds; Rust validates edits before saving. Cabinet key bindings
+also drive the touch buttons. Android
 sessions use one player with touch/pointer input and Android gamepads, with
 windowed guest presentation. Desktop device, backend and PulseAudio sink
 selectors are not offered. The Controls page saves on-screen control visibility

@@ -17,7 +17,7 @@
 - `backends/`: native, Wine and Water mechanisms. Water owns reusable ELF loading, graphics and audio translation.
 - `guest/`: reusable guest services and platform input helpers. Session controller settings (`ARCADE_PLAYERS`, `ARCADE_PAD`, ...) are read by `banana_input::session` on every platform.
 - `crates/banana-compat`: composition root registering built-in modules.
-- `apps/`: frontends; shared FFI remains in `crates/banana-ffi`. Android owns native touch layouts and desktop-matching theme resources; its per-game settings and binding editors use the shared Rust configuration through JSON/JNI. Android gamepad device reading feeds shared Pad snapshots; touch control visibility is a per-game frontend preference.
+- `apps/`: frontends; shared FFI remains in `crates/banana-ffi`. Android owns native touch layouts and desktop-matching theme resources; its per-game settings and binding editors use the shared Rust configuration through JSON/JNI. Android press-to-bind reads the same device snapshots and obtains canonical button names from Rust. Android gamepad device reading feeds shared Pad snapshots; touch control visibility is a per-game frontend preference.
 - `tools/xtask`: `cargo xtask`, the repository's only build tooling. It builds and packages crate-declared artifacts, builds the Android runtime inputs (the Debian rootfs from packages, Box64, Wine, Kotlin and x86-64 libraries) and the APK, and rebuilds committed fixtures. The desktop app owns ZAR packing (`--pack` and its compressor window).
 
 Game plan crates depend on shared contracts and content/input/settings services, rather than the session orchestrator. Backend crates implement the execution API. Title adapters may use a backend's published extension services.

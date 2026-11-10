@@ -274,6 +274,7 @@ fn settings(request: &Value) -> Result<Value, String> {
             "size_min":banana_input::crosshair::SIZE_MIN,"size_max":banana_input::crosshair::SIZE_MAX})
     });
     Ok(json!({"profile":profile,"controls":controls,
+        "pad_buttons":banana_input::controls::PAD_BUTTONS.iter().map(|(name,mask,_)|json!({"name":name,"mask":mask})).collect::<Vec<_>>(),
         "control_note":game.control_layout().map(|g|g.note)}))
 }
 
