@@ -112,24 +112,169 @@ fn missing(game: &dyn banana_api::GameCompat, files: &Path) -> Vec<String> {
     missing
 }
 
+/// Canonical controls.cfg names are not always X11 keysym names.
+fn x11_key(key: &str) -> String {
+    let special = match key {
+        "Enter" => "Return",
+        "Space" => "space",
+        "Backspace" => "BackSpace",
+        "PageUp" => "Prior",
+        "PageDown" => "Next",
+        "LeftShift" => "Shift_L",
+        "RightShift" => "Shift_R",
+        "LeftCtrl" => "Control_L",
+        "RightCtrl" => "Control_R",
+        "LeftAlt" => "Alt_L",
+        "RightAlt" => "Alt_R",
+        "Quote" => "apostrophe",
+        "Comma" => "comma",
+        "Minus" => "minus",
+        "Period" => "period",
+        "Slash" => "slash",
+        "Semicolon" => "semicolon",
+        "Equals" => "equal",
+        "LeftBracket" => "bracketleft",
+        "RightBracket" => "bracketright",
+        "Backslash" => "backslash",
+        "Backquote" => "grave",
+        "KeypadPeriod" => "KP_Decimal",
+        "KeypadPlus" => "KP_Add",
+        "KeypadMinus" => "KP_Subtract",
+        other => {
+            if let Some(suffix) = other.strip_prefix("Keypad") {
+                return format!("KP_{suffix}");
+            }
+            return if other.len() == 1 {
+                other.to_ascii_lowercase()
+            } else {
+                other.to_owned()
+            };
+        }
+    };
+    special.into()
+}
+
 fn catalog(request: &Value) -> Result<Value, String> {
     let files = Path::new(required(request, "files")?);
     let bindings = banana_input::controls::Bindings::load(&files.join("config/controls.cfg"))?;
-    let games: Vec<_> = banana_api::games().iter().filter(|game|game.android_profile().is_some()).map(|game| {
+    let games: Vec<_> = banana_api::games().iter().map(|game| {
         let source = source(*game,request);
         let profile = game.android_profile();
         let missing = missing(*game,files);
         let controls: Vec<_> = game.control_layout().into_iter().flat_map(|p|p.actions).filter_map(|a| {
             let key = bindings.keys(game.config_key(),a.id).iter().find(|s|!s.starts_with("Pad") && !s.starts_with("Mouse"))?;
-            Some(json!({"id":a.id,"label":a.label,"key": match key.as_str() {"Enter"=>"Return".into(),"Space"=>"space".into(),"Backspace"=>"BackSpace".into(),"PageUp"=>"Prior".into(),"PageDown"=>"Next".into(), other if other.len()==1=>other.to_lowercase(),other=>other.into()}}))
+            Some(json!({"id":a.id,"label":a.label,"key": x11_key(key)}))
         }).collect();
         json!({"id":game.id(),"title":game.title(),"source":source,"found":source.is_some(),
-               "controls":controls,"kind":game.controls(),
+               "controls":controls,"kind":game.controls(), "android":profile.is_some(),
+               "notes":game.compatibility_notes().unwrap_or_default(),
                "status":profile.as_ref().map(|p|p.status).unwrap_or("Android unavailable"),
                "verified":profile.as_ref().is_some_and(|p|p.verified),"missing":missing,
                "ready":source.is_some() && missing.is_empty(),"executable":profile.map(|p|p.executable)})
     }).collect();
     Ok(json!(games))
+}
+
+/// The frontend edits the same validated settings and bindings used by sessions.
+fn settings(request: &Value) -> Result<Value, String> {
+    use banana_settings::{Crosshair, Renderer, Settings, VSync};
+    let game = banana_api::game(required(request, "id")?).ok_or("Unknown game")?;
+    let directory = Path::new(required(request, "files")?).join("config");
+    if let Some(reset) = request.get("reset") {
+        if !matches!(reset.as_str(), Some("settings" | "controls")) {
+            return Err("Unknown reset operation".into());
+        }
+    }
+    let path = directory.join("settings.cfg");
+    let mut settings = Settings::load(&path)?;
+    if let Some(profile) = game.settings_profile() {
+        if request.get("reset").and_then(Value::as_str) == Some("settings") {
+            settings.reset_game(profile.id);
+            fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+            settings.save(&path)?;
+        }
+        if let Some(key) = request.get("key").and_then(Value::as_str) {
+            // Android owns display placement, touch input and sound routing.
+            if ![
+                "resolution",
+                "vsync",
+                "renderer",
+                "audio",
+                "crosshair",
+                "crosshair_size",
+            ]
+            .contains(&key)
+            {
+                return Err("This setting is not supported by Android sessions".into());
+            }
+            let value = required(request, "value")?;
+            if value.contains(['\n', '\r', '#', '[', ']']) {
+                return Err("Invalid setting value".into());
+            }
+            // Parse a separate section with the shared validator, then replace just
+            // this field in the complete file. Other titles retain their settings.
+            let patch = format!("[{}]\n{key} = {value}\n", profile.id);
+            Settings::parse(&patch)?;
+            let mut text = settings.to_text();
+            text.push_str(&patch);
+            settings = Settings::parse(&text)?;
+            fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+            settings.save(&path)?;
+        }
+    } else if request.get("key").is_some() || request.get("reset") == Some(&json!("settings")) {
+        return Err("This game has no graphics or audio settings".into());
+    }
+    let control_path = directory.join("controls.cfg");
+    let mut bindings = banana_input::controls::Bindings::load(&control_path)?;
+    if let Some(action) = request.get("binding").and_then(Value::as_str) {
+        let layout = game
+            .control_layout()
+            .ok_or("This game has no editable controls")?;
+        let value = request
+            .get("value")
+            .and_then(Value::as_str)
+            .ok_or("Missing value")?;
+        let keys: Vec<_> = value
+            .split(',')
+            .map(str::trim)
+            .filter(|k| !k.is_empty())
+            .collect();
+        bindings.set(layout.id, action, &keys)?;
+        fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+        bindings.save(&control_path)?;
+    }
+    if request.get("reset").and_then(Value::as_str) == Some("controls") {
+        let layout = game
+            .control_layout()
+            .ok_or("This game has no editable controls")?;
+        bindings.reset_game(layout.id);
+        fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+        bindings.save(&control_path)?;
+    }
+    let controls: Vec<_> = game
+        .control_layout()
+        .into_iter()
+        .flat_map(|layout| {
+            layout.actions.iter().map(|a| {
+                json!({"id":a.id,"label":a.label,
+            "value":bindings.keys(layout.id,a.id).join(", "),"pad_only":a.pad_only})
+            })
+        })
+        .collect();
+    let profile = game.settings_profile().map(|p| {
+        let g = settings.game(p.id);
+        json!({"resolution":g.resolution_text(),"resolution_note":p.resolution_note,
+            "vsync":g.vsync.id(),"renderer":g.renderer.id(),"audio":g.audio,
+            "crosshair":p.crosshair.as_ref().map(|_|g.crosshair.id()),"crosshair_size":g.crosshair_size,
+            "summary":g.summary(),
+            "resolutions":banana_settings::RESOLUTIONS.iter().map(|(w,h)|format!("{w}x{h}")).collect::<Vec<_>>(),
+            "vsyncs":VSync::ALL.map(|v|json!({"id":v.id(),"label":v.label()})),
+            "renderers":Renderer::ALL.map(|v|json!({"id":v.id(),"label":v.label()})),
+            "crosshairs":Crosshair::all().iter().map(|v|json!({"id":v.id(),"label":v.label(),"png":banana_input::crosshair::png(v.id()).map(|bytes|bytes.to_vec())})).collect::<Vec<_>>(),
+            "size_min":banana_input::crosshair::SIZE_MIN,"size_max":banana_input::crosshair::SIZE_MAX})
+    });
+    Ok(json!({"profile":profile,"controls":controls,
+        "control_note":game.control_layout().map(|g|g.note)}))
 }
 
 #[cfg(target_os = "android")]
@@ -213,7 +358,7 @@ fn start(request: &Value) -> Result<Value, String> {
                 settings.players = 1;
                 settings.inputs[0] = banana_input::pad::Method::KeyboardMouse;
                 settings.fullscreen = false;
-                settings.audio = sound;
+                settings.audio &= sound;
             },
             env,
         )?;
@@ -291,6 +436,14 @@ pub fn dispatch(operation: &str, payload: &str) -> String {
         let request: Value = serde_json::from_str(payload).map_err(|e| e.to_string())?;
         match operation {
             "catalog" => catalog(&request),
+            "settings" => settings(&request),
+            "inspect" => {
+                let game = banana_api::game(required(&request, "id")?).ok_or("Unknown game")?;
+                Ok(json!(banana_core::report(
+                    game,
+                    Path::new(required(&request, "source")?)
+                )))
+            }
             "prepare" | "start" => start(&request),
             "poll" => poll(&request),
             "stop" => stop(&request),
@@ -332,19 +485,88 @@ mod tests {
             serde_json::from_str(&dispatch("catalog", r#"{"files":"/missing","roots":[]}"#))
                 .unwrap();
         let games = v["value"].as_array().unwrap();
-        assert_eq!(
-            games.len(),
-            banana_api::games()
-                .iter()
-                .filter(|g| g.android_profile().is_some())
-                .count()
-        );
+        assert_eq!(games.len(), banana_api::games().len());
         assert!(
             games
                 .iter()
                 .all(|g| g["ready"] == false && !g["missing"].as_array().unwrap().is_empty())
         );
-        assert!(games.iter().all(|g| g["verified"] == false));
+        assert!(
+            games
+                .iter()
+                .filter(|g| g["android"] == false)
+                .all(|g| g["ready"] == false)
+        );
+    }
+    #[test]
+    fn android_settings_persist_validate_and_keep_other_titles() {
+        crate::initialize();
+        let directory =
+            std::env::temp_dir().join(format!("banana-android-settings-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).unwrap();
+        let games: Vec<_> = banana_api::games()
+            .iter()
+            .filter(|g| g.android_profile().is_some() && g.settings_profile().is_some())
+            .collect();
+        assert!(games.len() >= 2);
+        let request = |game: &dyn banana_api::GameCompat| json!({"files":directory,"id":game.id()});
+        let first = *games[0];
+        let second = *games[1];
+        let original = settings(&request(second)).unwrap();
+        let mut change = request(first);
+        change["key"] = json!("resolution");
+        change["value"] = json!("1280x720");
+        assert_eq!(
+            settings(&change).unwrap()["profile"]["resolution"],
+            "1280x720"
+        );
+        change["key"] = json!("audio");
+        change["value"] = json!("false");
+        assert_eq!(settings(&change).unwrap()["profile"]["audio"], false);
+        assert_eq!(settings(&request(second)).unwrap(), original);
+        let path = directory.join("config/settings.cfg");
+        let before = fs::read(&path).unwrap();
+        for (key, value) in [
+            ("resolution", "10x10"),
+            ("audio", "true\nrenderer=software"),
+            ("backend", "water"),
+            ("players", "2"),
+        ] {
+            change["key"] = json!(key);
+            change["value"] = json!(value);
+            assert!(settings(&change).is_err(), "{key}={value}");
+            assert_eq!(fs::read(&path).unwrap(), before);
+        }
+        let mut reset = request(first);
+        reset["reset"] = json!("settings");
+        let restored = settings(&reset).unwrap();
+        assert_eq!(restored["profile"]["audio"], true);
+        let layout = first.control_layout().unwrap();
+        let action = layout.actions.iter().find(|a| !a.pad_only).unwrap();
+        let mut binding = request(first);
+        binding["binding"] = json!(action.id);
+        binding["value"] = json!("Escape");
+        assert!(settings(&binding).is_err());
+        assert!(!directory.join("config/controls.cfg").exists());
+        binding["value"] = json!(action.default.join(", "));
+        settings(&binding).unwrap();
+        assert!(directory.join("config/controls.cfg").is_file());
+        reset["reset"] = json!("controls");
+        settings(&reset).unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+    #[test]
+    fn edited_cabinet_keys_use_x11_names() {
+        for (canonical, symbol) in [
+            ("A", "a"),
+            ("Keypad5", "KP_5"),
+            ("LeftCtrl", "Control_L"),
+            ("KeypadPlus", "KP_Add"),
+            ("LeftBracket", "bracketleft"),
+        ] {
+            assert_eq!(x11_key(canonical), symbol);
+        }
     }
     #[test]
     fn unknown_and_malformed_requests_are_errors() {

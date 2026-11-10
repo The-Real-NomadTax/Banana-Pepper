@@ -20,99 +20,331 @@ class MainActivity : Activity() {
     private val worker=Executors.newSingleThreadExecutor()
     private val handler=Handler(Looper.getMainLooper())
     private lateinit var cards:LinearLayout
+    private lateinit var content:LinearLayout
     private lateinit var status:TextView
     private lateinit var progress:ProgressBar
     private lateinit var importButton:Button
     private var entries=JSONArray()
     private var busy=false
     private var pendingImport:String?=null
-    private var selectedFilter="all"
-    private val ink=0xfff2f3e8.toInt()
-    private val muted=0xffa1a99f.toInt()
-    private val accent=0xffd9f26d.toInt()
+    private var selectedFilter="my"
+    private var selectedGame:String?=null
+    private var settingsTab:String?=null
+    private var query=""
+    private var exporting=false
+    private val prefs by lazy { getSharedPreferences("library",MODE_PRIVATE) }
+    private val ink=Appearance.ink
+    private val muted=Appearance.muted
+    private val accent get()=Appearance.theme(this).accent
+    private fun added()=prefs.getStringSet("added",emptySet())!!.toMutableSet()
     override fun onCreate(state:Bundle?) {
+        Appearance.apply(this)
         super.onCreate(state)
         pendingImport=state?.getString("import")
-        window.statusBarColor=0xff101813.toInt(); window.navigationBarColor=0xff101813.toInt()
-        val scroll=ScrollView(this).apply { setBackgroundColor(0xff101813.toInt()); isFillViewport=true; fitsSystemWindows=true }
-        val page=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(22),dp(24),dp(22),dp(30)) }
-        scroll.addView(page)
-        page.addView(text("BANANA PEPPER",12,accent).apply { letterSpacing=.18f; setTypeface(null,Typeface.BOLD) })
-        page.addView(text("Your arcade.\nAnywhere.",36,ink).apply { setTypeface(null,Typeface.BOLD); setPadding(0,dp(12),0,dp(8)) })
-        page.addView(text("Your games, brought to Android.",15,muted))
-        val panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; background=background(0xff1d2920.toInt(),18); setPadding(dp(18),dp(16),dp(18),dp(16)) }
-        page.addView(panel,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(24); bottomMargin=dp(24) })
-        status=text("Checking your library…",14,ink); panel.addView(status)
-        progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply { max=100; visibility=View.GONE }
-        panel.addView(progress)
-        importButton=button("Import a game",accent,0xff16220d.toInt()).apply { setOnClickListener { chooseImport() } }
-        panel.addView(importButton)
-        val filters=LinearLayout(this)
-        for ((key,label) in listOf("all" to "All games","ready" to "Ready to play")) {
-            filters.addView(button(label,0xff253229.toInt(),ink).apply { setOnClickListener { selectedFilter=key; renderCards() } },LinearLayout.LayoutParams(0,dp(48),1f).apply { marginEnd=dp(8) })
-        }
-        page.addView(filters)
-        cards=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; page.addView(cards)
-        val sound=Switch(this).apply {
-            text="Game sound"; setTextColor(ink); textSize=16f
-            isChecked=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("sound",true)
-            setPadding(0,dp(24),0,dp(12))
-            setOnCheckedChangeListener { _,checked -> getSharedPreferences("settings",MODE_PRIVATE).edit().putBoolean("sound",checked).apply() }
-        }
-        page.addView(sound)
-        page.addView(button("Session logs",0xff253229.toInt(),ink).apply { setOnClickListener { showLog() } })
-        page.addView(text("Game files are supplied by you. Android compatibility is shown separately for each title.",12,muted).apply { setPadding(0,dp(20),0,0) })
-        setContentView(scroll)
+        selectedGame=state?.getString("game")
+        settingsTab=state?.getString("tab")
+        selectedFilter=state?.getString("filter")?:"my"
+        query=state?.getString("query")?:""
+        exporting=state?.getBoolean("exporting")?:false
+        buildPage()
         if(!RuntimeInstaller.installed(this)) task("Installing runtime…", {
             RuntimeInstaller.install(this) { message,pct -> handler.post { status.text=message; progress.isIndeterminate=pct<0; if(pct>=0)progress.progress=pct } }
         }) else refresh()
     }
+    private fun buildPage() {
+        window.statusBarColor=Appearance.sidebar; window.navigationBarColor=Appearance.sidebar
+        val page=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Appearance.panel); fitsSystemWindows=true }
+        val header=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL; setPadding(dp(16),dp(8),dp(16),dp(8)); setBackgroundColor(Appearance.raised) }
+        header.addView(text("Banana pepper",21,accent).apply { setTypeface(null,Typeface.BOLD) },LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(button("Menu",Appearance.control,ink).apply { setOnClickListener { menu(this) } },LinearLayout.LayoutParams(dp(80),dp(48)))
+        page.addView(header)
+        val navigation=LinearLayout(this).apply { setPadding(dp(12),dp(4),dp(12),dp(4)) }
+        for((id,label) in listOf("my" to "My library","global" to "Global library")) {
+            navigation.addView(button(label,if(selectedFilter==id)accent else Appearance.control,if(selectedFilter==id)Color.BLACK else ink).apply {
+                setOnClickListener { selectedFilter=id; selectedGame=null; settingsTab=null; buildPage() }
+            },LinearLayout.LayoutParams(0,dp(48),1f).apply { marginEnd=dp(6) })
+        }
+        page.addView(navigation)
+        val search=EditText(this).apply { hint="Search games"; setSingleLine(); setTextColor(ink); setHintTextColor(muted); setText(query); contentDescription="Search games" }
+        search.addTextChangedListener(object:android.text.TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { query=s.toString(); renderCards() }
+            override fun afterTextChanged(s:android.text.Editable?) {}
+        })
+        if(selectedGame==null || resources.configuration.screenWidthDp>=840)page.addView(search)
+        val body=LinearLayout(this).apply { orientation=if(resources.configuration.screenWidthDp>=840)LinearLayout.HORIZONTAL else LinearLayout.VERTICAL }
+        cards=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(8),dp(16),dp(16)) }
+        content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(20),dp(12),dp(20),dp(24)) }
+        val library=ScrollView(this).apply { addView(cards) }
+        val detail=ScrollView(this).apply { addView(content); isFillViewport=true }
+        if(resources.configuration.screenWidthDp>=840) {
+            body.addView(library,LinearLayout.LayoutParams(dp(300),-1)); body.addView(detail,LinearLayout.LayoutParams(0,-1,1f))
+        } else if(selectedGame==null)body.addView(library) else body.addView(detail)
+        page.addView(body,LinearLayout.LayoutParams(-1,0,1f))
+        val footer=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(8),dp(16),dp(8)); setBackgroundColor(Appearance.raised) }
+        status=text(if(busy)"Working…" else "${readyCount()} ready · ${entries.length()} supported profiles",12,muted); footer.addView(status)
+        status.setOnClickListener { showLog() }
+        progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply { max=100; visibility=if(busy)View.VISIBLE else View.GONE; isIndeterminate=true; progressTintList=android.content.res.ColorStateList.valueOf(accent); indeterminateTintList=android.content.res.ColorStateList.valueOf(accent) }; footer.addView(progress)
+        importButton=button("Import game files",accent,Color.BLACK).apply { isEnabled=!busy; setOnClickListener { chooseImport() } }; footer.addView(importButton)
+        page.addView(footer)
+        setContentView(page)
+        renderCards(); renderDetail()
+    }
+    private fun menu(anchor:View) {
+        PopupMenu(this,anchor).apply {
+            for(label in listOf("Theme","Refresh library","Export JSON","Session logs"))menu.add(label)
+            setOnMenuItemClickListener {
+                when(it.title.toString()) {
+                    "Theme"->chooseTheme()
+                    "Refresh library"->refresh()
+                    "Export JSON"->{ exporting=true; startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,"arcade-report.json"),3) }
+                    "Session logs"->showLog()
+                }; true
+            }; show()
+        }
+    }
+    private fun chooseTheme() {
+        val themes=Appearance.themes
+        val rows=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),0,dp(16),dp(16)) }
+        val dialog=AlertDialog.Builder(this).setTitle("Theme").setView(ScrollView(this).apply { addView(rows) }).setNegativeButton("Close",null).create()
+        themes.forEach { theme -> rows.addView(button((if(theme==Appearance.theme(this))"●  " else "○  ")+theme.label,Appearance.control,theme.accent).apply {
+            setOnClickListener { prefs.edit().putString("theme",theme.id).apply(); dialog.dismiss(); Appearance.apply(this@MainActivity); buildPage() }
+        }) }
+        dialog.show()
+    }
     override fun onResume() { super.onResume(); if(::cards.isInitialized && !busy)refresh() }
-    override fun onSaveInstanceState(out:Bundle) { super.onSaveInstanceState(out); out.putString("import",pendingImport) }
+    override fun onConfigurationChanged(config:android.content.res.Configuration) { super.onConfigurationChanged(config); buildPage() }
+    override fun onSaveInstanceState(out:Bundle) {
+        super.onSaveInstanceState(out); out.putString("import",pendingImport); out.putString("game",selectedGame)
+        out.putString("tab",settingsTab); out.putString("filter",selectedFilter); out.putString("query",query); out.putBoolean("exporting",exporting)
+    }
+    @Deprecated("Platform back callback") override fun onBackPressed() {
+        if(settingsTab!=null) { settingsTab=null; renderDetail() }
+        else if(selectedGame!=null) { selectedGame=null; buildPage() } else super.onBackPressed()
+    }
     private fun refresh() {
         if(busy)return
-        busy=true
+        busy=true; importButton.isEnabled=false
         worker.execute {
             try {
                 val result=RustBackend.catalog(this)
-                handler.post { if(!isDestroyed) { busy=false; entries=result; renderCards(); status.text="${readyCount()} ready · ${entries.length()} in the collection"; importButton.isEnabled=true } }
-            } catch(e:Throwable) { handler.post { busy=false; if(!isDestroyed) { status.text="Library unavailable"; alert(e.message?:e.toString()) } } }
+                RustBackend.migrateSound(this,result)
+                handler.post { if(!isDestroyed) {
+                    busy=false; entries=result
+                    // Existing installs retain their imported games in My library.
+                    if(!prefs.contains("added"))prefs.edit().putStringSet("added",(0 until entries.length()).map { entries.getJSONObject(it) }.filter { it.getBoolean("found") }.map { it.getString("id") }.toSet()).apply()
+                    renderCards(); renderDetail(); status.text="${readyCount()} ready · ${entries.length()} supported profiles"; importButton.isEnabled=true
+                } }
+            } catch(e:Throwable) { handler.post { busy=false; if(!isDestroyed) { importButton.isEnabled=true; status.text="Library unavailable"; alert(e.message?:e.toString()) } } }
         }
     }
     private fun readyCount()=(0 until entries.length()).count { entries.getJSONObject(it).getBoolean("ready") }
+    private fun games()=(0 until entries.length()).map { entries.getJSONObject(it) }
+    private fun membership(game:JSONObject,include:Boolean) {
+        val collection=added(); if(include)collection.add(game.getString("id")) else collection.remove(game.getString("id"))
+        prefs.edit().putStringSet("added",collection).apply(); renderCards(); renderDetail()
+    }
     private fun renderCards() {
         cards.removeAllViews()
-        val visible=(0 until entries.length()).map { entries.getJSONObject(it) }.filter { selectedFilter=="all" || it.getBoolean("ready") }
-        if(visible.isEmpty())cards.addView(text("No games ready yet. Import your files to get started.",15,muted).apply { setPadding(0,dp(24),0,dp(24)) })
+        val visible=games().filter { (selectedFilter=="global" || it.getString("id") in added()) && it.getString("title").contains(query,true) }
+        cards.addView(text("${visible.size} games",12,muted))
+        if(visible.isEmpty()) {
+            cards.addView(text(if(query.isNotEmpty())"No matching games." else "Your library is empty. Add games from the global library to build your collection.",16,ink))
+            if(selectedFilter=="my")cards.addView(button("Browse global library",Appearance.control,ink).apply { setOnClickListener { selectedFilter="global"; buildPage() } })
+        }
         for(game in visible) {
-            val ready=game.getBoolean("ready"); val found=game.getBoolean("found"); val missing=game.getJSONArray("missing")
-            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(20),dp(18),dp(18)); background=background(0xff1a241d.toInt(),20) }
-            cards.addView(card,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(14) })
-            val kind=when(game.getString("kind")) { "LightGuns"->"LIGHT GUN"; "Driving"->"RACING"; else->"ARCADE" }
-            card.addView(text(kind,10,accent).apply { letterSpacing=.16f; setTypeface(null,Typeface.BOLD) })
-            card.addView(text(game.getString("title"),22,ink).apply { setTypeface(null,Typeface.BOLD); setPadding(0,dp(9),0,dp(8)) })
-            card.addView(text(game.getString("status"),12,if(game.getBoolean("verified"))accent else muted))
-            val detail=if(!found) "Add your game files" else if(missing.length()>0) "Runtime components needed" else "Files found · ready to launch"
-            card.addView(text(detail,14,ink).apply { setPadding(0,dp(14),0,dp(4)) })
-            val row=LinearLayout(this)
-            row.addView(button(if(ready)"Play  ›" else "Details",if(ready)accent else 0xff2a382d.toInt(),if(ready)0xff18240e.toInt() else ink).apply {
-                setOnClickListener { if(ready)play(game) else details(game) }
-            },LinearLayout.LayoutParams(0,dp(48),1f).apply { topMargin=dp(10); marginEnd=dp(8) })
-            row.addView(button("Import",0xff2a382d.toInt(),ink).apply { setOnClickListener { pickSource(game.getString("id")) } },LinearLayout.LayoutParams(dp(94),dp(48)).apply { topMargin=dp(10) })
-            card.addView(row)
+            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)); background=background(Appearance.raised,6) }
+            cards.addView(card,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
+            card.addView(text(game.getString("title"),19,if(game.getString("id")==selectedGame)accent else ink).apply { setTypeface(null,Typeface.BOLD) })
+            card.addView(text(if(!game.getBoolean("android"))"Android unavailable" else if(game.getBoolean("ready"))"Ready to play" else if(game.getBoolean("found"))"Files found · runtime needed" else "Game files needed",13,muted))
+            card.addView(button("Open game",Appearance.control,ink).apply { setOnClickListener { selectedGame=game.getString("id"); settingsTab=null; buildPage() } })
         }
     }
-    private fun details(game:JSONObject) {
+    private fun renderDetail() {
+        content.removeAllViews()
+        val game=games().firstOrNull { it.getString("id")==selectedGame }
+        if(game==null) { content.addView(text("Your arcade. Anywhere.",24,accent)); content.addView(text("Select a game to see compatibility, game files and settings.",16,ink)); return }
+        if(settingsTab!=null) { loadSettings(game); return }
+        content.addView(button("‹ Library",Appearance.control,ink).apply { setOnClickListener { selectedGame=null; buildPage() } })
+        content.addView(text(game.getString("title"),26,ink).apply { setTypeface(null,Typeface.BOLD); setPadding(0,dp(20),0,dp(8)) })
+        content.addView(text(game.getString("status"),14,accent))
+        content.addView(text(if(!game.getBoolean("android"))"This title has no Android execution backend." else if(game.getBoolean("verified"))"Verified on Android" else "Experimental · Android compatibility varies by build",13,muted))
+        if(game.getString("id") !in added()) {
+            content.addView(text("Add this game to My library, then choose your own game folder or ZArchive in Settings. Game files are not included.",16,ink).apply { setPadding(0,dp(18),0,0) })
+            content.addView(button("Add to My library",accent,Color.BLACK).apply { setOnClickListener { membership(game,true) } })
+        } else {
+            content.addView(button(if(game.getBoolean("ready"))"Play game" else "Set game files…",accent,Color.BLACK).apply {
+                isEnabled=!busy && game.getBoolean("android")
+                setOnClickListener { if(game.getBoolean("ready"))play(game) else { settingsTab="Game files"; renderDetail() } }
+            })
+            content.addView(button("Settings",Appearance.control,ink).apply { isEnabled=!busy; setOnClickListener { settingsTab="Game files"; renderDetail() } })
+            content.addView(button("Remove from My library",Appearance.control,ink).apply { setOnClickListener { membership(game,false) } })
+        }
+        val notes=game.optJSONArray("notes")?:JSONArray()
         val missing=game.getJSONArray("missing")
-        val message=buildString {
-            append(game.getString("status")); append("\n\n")
-            if(!game.getBoolean("found"))append("Import the folder containing ${game.getString("executable")}, or a .zar archive of it.\n\n")
-            if(missing.length()>0)append("Missing runtime components:\n"+(0 until missing.length()).joinToString("\n") { missing.getString(it) }+"\n\n")
-        }.trimEnd()
-        AlertDialog.Builder(this).setTitle(game.getString("title")).setMessage(message).setPositiveButton("OK",null).show()
+        if(game.getBoolean("found"))content.addView(button("Executable details",Appearance.control,ink).apply { setOnClickListener { inspect(game) } })
+        content.addView(button("Compatibility notes",Appearance.control,ink).apply { setOnClickListener {
+            alert(buildString {
+                append(game.getString("status")); append("\n\nExecutable: "+game.optString("executable","Unavailable"))
+                if(game.getBoolean("found"))append("\nSource: "+game.getString("source"))
+                for(i in 0 until notes.length())append("\n\n"+notes.getString(i))
+                if(missing.length()>0)append("\n\nMissing runtime components:\n"+(0 until missing.length()).joinToString("\n") { missing.getString(it) })
+            })
+        } })
+    }
+    private fun inspect(game:JSONObject) {
+        worker.execute {
+            try {
+                val report=RustBackend.call("inspect",JSONObject().put("id",game.getString("id")).put("source",game.getString("source"))) as JSONObject
+                val binary=report.optJSONObject("binary")
+                val message=if(binary==null)report.optString("error","Executable unavailable") else buildString {
+                    append("${binary.getString("format")} / ${binary.getInt("bits")}-bit")
+                    append("\nMachine: ${binary.getInt("machine")}\nEntry address: 0x${java.lang.Long.toHexString(binary.getLong("entry"))}")
+                    append("\nInterpreter: ${binary.optString("interpreter","Windows runtime")}\nSections: ${binary.getInt("section_count")}")
+                    val libraries=binary.getJSONArray("libraries")
+                    append("\n\nImported libraries (${libraries.length()})")
+                    for(i in 0 until libraries.length())append("\n"+libraries.getString(i))
+                    val paths=binary.getJSONArray("search_paths")
+                    for(i in 0 until paths.length())append("\nSearch path: "+paths.getString(i))
+                }
+                handler.post { alert(message) }
+            } catch(e:Exception) { handler.post { alert(e.message?:e.toString()) } }
+        }
+    }
+    private fun loadSettings(game:JSONObject,change:JSONObject=JSONObject()) {
+        val id=game.getString("id"); val tab=settingsTab
+        content.removeAllViews(); content.addView(text("Loading settings…",16,muted))
+        worker.execute {
+            try {
+                val result=RustBackend.call("settings",change.put("files",filesDir.path).put("id",id)) as JSONObject
+                val updated=if(change.optString("reset")=="controls")RustBackend.catalog(this) else null
+                handler.post { if(!isDestroyed) {
+                    if(updated!=null) { entries=updated; renderCards() }
+                    if(selectedGame==id && settingsTab==tab)renderSettings(game,result)
+                } }
+            } catch(e:Exception) { handler.post { if(!isDestroyed && selectedGame==id && settingsTab==tab) {
+                content.removeAllViews(); content.addView(text(e.message?:e.toString(),16,ink))
+                content.addView(button("Back to game",Appearance.control,ink).apply { setOnClickListener { settingsTab=null; renderDetail() } })
+            } } }
+        }
+    }
+    private fun renderSettings(game:JSONObject,data:JSONObject) {
+        content.removeAllViews()
+        content.addView(button("‹ "+game.getString("title"),Appearance.control,ink).apply { setOnClickListener { settingsTab=null; renderDetail() } })
+        content.addView(text("Settings",26,ink).apply { setPadding(0,dp(18),0,dp(12)) })
+        val profile=data.optJSONObject("profile")
+        val labels=listOf("Game files")+(if(data.getJSONArray("controls").length()>0)listOf("Controls") else emptyList())+(if(profile!=null)listOf("Graphics","Audio") else emptyList())
+        // Wrap tabs on phones so the current section never disappears offscreen.
+        val columns=if(resources.configuration.screenWidthDp<600)2 else 4
+        for(group in labels.chunked(columns)) {
+            val tabs=LinearLayout(this)
+            for(tab in group)tabs.addView(button(tab,if(settingsTab==tab)accent else Appearance.control,if(settingsTab==tab)Color.BLACK else ink).apply {
+                setOnClickListener { settingsTab=tab; renderSettings(game,data) }
+            },LinearLayout.LayoutParams(0,dp(48),1f).apply { marginEnd=dp(8); topMargin=dp(8) })
+            content.addView(tabs)
+        }
+        fun save(key:String,value:String) { loadSettings(game,JSONObject().put("key",key).put("value",value)) }
+        fun choice(label:String,key:String,current:String,values:List<Pair<String,String>>) {
+            val selected=values.firstOrNull { it.first==current }?.second?:current
+            content.addView(button("$label: $selected",Appearance.control,ink).apply { setOnClickListener {
+                AlertDialog.Builder(this@MainActivity).setTitle(label).setSingleChoiceItems(values.map { it.second }.toTypedArray(),values.indexOfFirst { it.first==current }) { dialog,index -> dialog.dismiss(); save(key,values[index].first) }.setNegativeButton("Cancel",null).show()
+            } })
+        }
+        fun choices(array:JSONArray)=(0 until array.length()).map { array.getJSONObject(it).let { v -> v.getString("id") to v.getString("label") } }
+        when(settingsTab) {
+            "Game files"->{
+                content.addView(text(if(game.getBoolean("found"))game.getString("source") else "Choose the folder containing your game executable, or an existing ZArchive.",16,ink).apply { setPadding(0,dp(20),0,0); setTextIsSelectable(true) })
+                content.addView(button("Import game files…",accent,Color.BLACK).apply { isEnabled=!busy && game.getBoolean("android"); setOnClickListener { pickSource(game.getString("id")) } })
+                content.addView(text("Files are copied into app storage. Original files stay untouched. Importing an archive keeps it as an archive.",14,muted))
+            }
+            "Controls"->{
+                content.addView(text("Android sessions use one player with touch aim and cabinet buttons. Controller device selection and two-player input are unavailable on Android.",14,muted).apply { setPadding(0,dp(16),0,dp(8)) })
+                content.addView(text(data.optString("control_note",""),14,muted))
+                val controls=data.getJSONArray("controls")
+                for(i in 0 until controls.length()) {
+                    val action=controls.getJSONObject(i)
+                    if(action.getBoolean("pad_only"))continue
+                    content.addView(button(action.getString("label")+": "+action.getString("value"),Appearance.control,ink).apply { setOnClickListener { editBinding(game,action) } })
+                }
+                if(controls.length()>0)content.addView(button("Reset controls",Appearance.control,ink).apply { setOnClickListener { confirmReset(game,"controls") } })
+            }
+            "Graphics"->if(profile!=null) {
+                val resolutions=profile.getJSONArray("resolutions"); val sizes=(0 until resolutions.length()).map { resolutions.getString(it) }.toMutableList()
+                if(profile.getString("resolution") !in sizes)sizes.add(profile.getString("resolution"))
+                choice("Resolution","resolution",profile.getString("resolution"),sizes.map { it to it })
+                content.addView(text(profile.getString("resolution_note"),14,muted))
+                content.addView(text("Android fits the game inside the landscape play surface.",14,muted))
+                choice("VSync","vsync",profile.getString("vsync"),choices(profile.getJSONArray("vsyncs")))
+                choice("Renderer","renderer",profile.getString("renderer"),choices(profile.getJSONArray("renderers")))
+                if(!profile.isNull("crosshair")) {
+                    content.addView(text("Crosshair",19,ink).apply { setPadding(0,dp(18),0,dp(8)) })
+                    val styles=profile.getJSONArray("crosshairs")
+                    for(start in 0 until styles.length() step 2) {
+                        val row=LinearLayout(this)
+                        for(index in start until minOf(start+2,styles.length())) {
+                            val style=styles.getJSONObject(index)
+                            val tile=LinearLayout(this).apply {
+                                orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER; setPadding(dp(8),dp(8),dp(8),dp(8))
+                                background=background(Appearance.raised,6).apply { if(profile.getString("crosshair")==style.getString("id"))setStroke(dp(2),accent) }
+                            }
+                            val bytes=style.optJSONArray("png")
+                            if(bytes!=null) {
+                                val png=ByteArray(bytes.length()) { bytes.getInt(it).toByte() }
+                                tile.addView(ImageView(this).apply { setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(png,0,png.size)); scaleType=ImageView.ScaleType.FIT_CENTER; contentDescription=style.getString("label") },LinearLayout.LayoutParams(-1,dp(72)))
+                            } else tile.addView(text("—",32,muted).apply { gravity=Gravity.CENTER },LinearLayout.LayoutParams(-1,dp(72)))
+                            tile.addView(button(style.getString("label"),Appearance.control,ink).apply { setOnClickListener { save("crosshair",style.getString("id")) } })
+                            row.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(8); bottomMargin=dp(8) })
+                        }
+                        content.addView(row)
+                    }
+                    val sizeLabel=text("Crosshair size: "+profile.getInt("crosshair_size")+"%",16,ink)
+                    content.addView(sizeLabel)
+                    content.addView(SeekBar(this).apply {
+                        min=profile.getInt("size_min"); max=profile.getInt("size_max"); progress=profile.getInt("crosshair_size"); contentDescription="Crosshair size percent"
+                        thumbTintList=android.content.res.ColorStateList.valueOf(accent); progressTintList=android.content.res.ColorStateList.valueOf(accent)
+                        setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+                            override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean) { sizeLabel.text="Crosshair size: $value%" }
+                            override fun onStartTrackingTouch(bar:SeekBar?) {}
+                            override fun onStopTrackingTouch(bar:SeekBar?) { save("crosshair_size",progress.toString()) }
+                        })
+                    })
+                }
+            }
+            "Audio"->if(profile!=null) {
+                content.addView(Switch(this).apply {
+                    text="Game sound"; setTextColor(ink); minHeight=dp(56); isChecked=profile.getBoolean("audio")
+                    val colors=android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked),intArrayOf()),intArrayOf(accent,muted))
+                    thumbTintList=colors; trackTintList=colors
+                    setOnCheckedChangeListener { _,checked -> save("audio",checked.toString()) }
+                })
+                content.addView(text("Uses Android’s media output. Choose output device and volume with Android’s sound controls.",14,muted))
+            }
+        }
+        if(settingsTab in listOf("Graphics","Audio"))content.addView(button("Reset graphics & audio",Appearance.control,ink).apply { setOnClickListener { confirmReset(game,"settings") } })
+        content.addView(text("Changes save automatically and apply next time the game starts.",12,muted).apply { setPadding(0,dp(20),0,0) })
+    }
+    private fun confirmReset(game:JSONObject,kind:String) {
+        AlertDialog.Builder(this).setMessage("Reset ${if(kind=="controls")"controls" else "graphics and audio"} to defaults?").setPositiveButton("Reset") { _,_->loadSettings(game,JSONObject().put("reset",kind)) }.setNegativeButton("Cancel",null).show()
+    }
+    private fun editBinding(game:JSONObject,action:JSONObject) {
+        val input=EditText(this).apply { setText(action.getString("value")); setTextColor(ink); setSingleLine(); hint="Enter, Space, F1…"; contentDescription="Keys for "+action.getString("label") }
+        val dialog=AlertDialog.Builder(this).setTitle(action.getString("label")).setMessage("Key names, separated by commas. Escape is reserved for exiting. Existing controller bindings can be retained.").setView(input).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create()
+        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            // Keep validation errors beside the field, without losing the edit.
+            val value=input.text.toString()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
+            worker.execute {
+                try {
+                    RustBackend.call("settings",JSONObject().put("files",filesDir.path).put("id",game.getString("id")).put("binding",action.getString("id")).put("value",value))
+                    val updated=RustBackend.catalog(this@MainActivity)
+                    handler.post { if(!isDestroyed) { entries=updated; renderCards(); dialog.dismiss(); loadSettings(game) } }
+                } catch(e:Exception) { handler.post { if(!isDestroyed) { input.error=e.message; dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=true } } }
+            }
+        } }
+        dialog.show()
     }
     private fun chooseImport() {
-        val games=(0 until entries.length()).map { entries.getJSONObject(it) }
+        val games=games().filter { it.getBoolean("android") }
         AlertDialog.Builder(this).setTitle("Which game are you importing?").setItems(games.map { it.getString("title") }.toTypedArray()) { _,which -> pickSource(games[which].getString("id")) }.show()
     }
     private fun pickSource(id:String) {
@@ -136,8 +368,15 @@ class MainActivity : Activity() {
     @Deprecated("Platform activity result for SDK-only build")
     override fun onActivityResult(request:Int,result:Int,data:Intent?) {
         super.onActivityResult(request,result,data)
-        val tree=data?.data ?: return; val id=pendingImport ?: return
         if(result!=RESULT_OK)return
+        val tree=data?.data ?: return
+        if(request==3 && exporting) {
+            exporting=false
+            val report=entries.toString(2)
+            task("Exporting library report…", { contentResolver.openOutputStream(tree)?.use { it.write(report.toByteArray(Charsets.UTF_8)) }?:error("Cannot write report") })
+            return
+        }
+        val id=pendingImport ?: return
         if(request==2) { importArchive(tree,id); return }
         if(request!=1)return
         task("Importing your files…", {
@@ -157,6 +396,7 @@ class MainActivity : Activity() {
                 RuntimeInstaller.deleteTree(previous)
                 File(parent,"$id.zar").delete()
                 RustBackend.saveSource(this,id,File(dest,relative.path).path)
+                rememberImport(id)
             } catch(e:Exception) { RuntimeInstaller.deleteTree(staging); throw e }
         })
     }
@@ -199,6 +439,7 @@ class MainActivity : Activity() {
                 for(old in listOf("zar","zarchive","wua"))if(old!=extension)File(parent,"$id.$old").delete()
                 RuntimeInstaller.deleteTree(File(parent,id))
                 RustBackend.saveSource(this,id,dest.path)
+                rememberImport(id)
             } finally { RuntimeInstaller.deleteTree(staging) }
         })
     }
@@ -220,6 +461,9 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+    private fun rememberImport(id:String) {
+        val collection=added(); collection.add(id); prefs.edit().putStringSet("added",collection).apply()
     }
     private fun play(game:JSONObject) {
         if(busy)return
@@ -244,8 +488,9 @@ class MainActivity : Activity() {
     private fun text(value:String,size:Int,color:Int)=TextView(this).apply { text=value; textSize=size.toFloat(); setTextColor(color) }
     private fun background(color:Int,radius:Int)=GradientDrawable().apply { setColor(color); cornerRadius=dp(radius).toFloat() }
     private fun button(label:String,color:Int,textColor:Int)=Button(this).apply {
-        text=label; isAllCaps=false; textSize=14f; setTextColor(textColor); background=background(color,12); stateListAnimator=null
-        layoutParams=LinearLayout.LayoutParams(-1,dp(48)).apply { topMargin=dp(12) }
+        text=label; isAllCaps=false; textSize=14f; setTextColor(textColor); background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff),background(color,6),null); stateListAnimator=null
+        minHeight=dp(48); setPadding(dp(12),dp(8),dp(12),dp(8)); gravity=Gravity.CENTER; isSingleLine=false
+        layoutParams=LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) }
     }
 }
 

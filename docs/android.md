@@ -11,6 +11,28 @@ FUSE filesystem. Every guest process instead runs under `banana-tracer`
 image as its root and brokers game paths into `banana-vfs` through a versioned
 view protocol. No extracted game tree or patched executable is written to disk.
 
+## Library and settings
+
+The native UI follows desktop’s My library / Global library navigation and all 18
+color themes, using a scrolling phone layout and a library/detail split on wide
+screens. Collection membership and theme survive restarts. Removing a game from
+My library preserves its imported files and settings. Older imports are added to
+the collection on first use of the new UI.
+
+Per-game Game files, Controls, Graphics and Audio pages use the registry’s
+capabilities and the shared validated `settings.cfg` / `controls.cfg` files.
+Resolution, VSync, renderer, supported crosshair styles/sizes and sound apply to
+the next launch. Cabinet key bindings also drive the touch buttons. Android
+sessions currently force one player with touch/pointer input and windowed guest
+presentation; desktop controller/device, backend and PulseAudio sink selectors
+are therefore not offered. Sound uses Android’s media output. Games without an
+Android profile appear in the global catalog with Android unavailable and cannot
+be launched or imported. JSON reports use Android’s document picker; session logs
+are available from the menu.
+
+Folders and existing ZArchives can be imported into app storage. Archives remain
+archives. Android has no ZAR compressor or conversion tool.
+
 ## Namespace and persistence
 
 Filesystem metadata, enumeration, reads, writes, renames and deletion markers use

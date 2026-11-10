@@ -31,6 +31,7 @@ class GameActivity : Activity() {
         }
     }
     override fun onCreate(state:Bundle?) {
+        Appearance.apply(this)
         super.onCreate(state)
         val game=try { JSONObject(intent.getStringExtra("game")?:error("Choose a game from the library")) } catch(_:Exception) { finish(); return }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -65,7 +66,8 @@ class GameActivity : Activity() {
         worker.execute {
             try {
                 input=InputBridge(session.inputSocket)
-                val sound=getSharedPreferences("settings",MODE_PRIVATE).getBoolean("sound",true)
+                val settings=RustBackend.call("settings",JSONObject().put("files",filesDir.path).put("id",game.getString("id"))) as JSONObject
+                val sound=settings.optJSONObject("profile")?.getBoolean("audio")?:true
                 if(sound)audio=AudioBridge(session.audioSocket)
                 session.start(game.getString("id"),game.getString("source"),sound)
                 if(closing)session.stop() else handler.postDelayed(watch,1000)
@@ -106,7 +108,7 @@ class GameActivity : Activity() {
     private fun column()=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(8),dp(12),dp(8),dp(12)) }
     private fun button(label:String)=Button(this).apply {
         text=label; textSize=11f; isAllCaps=false; setTextColor(Color.WHITE)
-        background=GradientDrawable().apply { setColor(0xb32b382a.toInt()); cornerRadius=dp(12).toFloat(); setStroke(dp(1),0x44d9f26d) }
+        background=GradientDrawable().apply { setColor(Appearance.control); cornerRadius=dp(6).toFloat(); setStroke(dp(1),Appearance.theme(this@GameActivity).accent) }
         layoutParams=LinearLayout.LayoutParams(-1,dp(48)).apply { topMargin=dp(6); bottomMargin=dp(6) }
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()

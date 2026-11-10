@@ -28,4 +28,6 @@ builds the complete APK (the rootfs, Box64, banana-tracer and the optional Wine 
 described in `android.md`). Successful host tests do not establish phone gameplay
 support.
 
+Android UI parity: `cargo test -p banana-ffi --locked --lib` covers catalog availability, settings persistence, invalid edits, binding validation and preserving other titles. `cargo xtask android apk` compiles the Kotlin UI and ARM64 JNI library and packages the signed APK. On the connected ARM64 phone, an APK update preserved app data; library/detail navigation, settings pages, import-to-collection migration, theme switching and theme/collection persistence across restart were exercised. Phone settings tabs wrap into two rows. Tablet layouts, document-picker writes, newly edited bindings during gameplay, graphics, audio and saves remain unverified.
+
 Big Buck World 1.20: Linux mounted startup, resource verification, menus, Safari hunting scenes and overlay writes/restart were exercised with the user-supplied build and response corpus. See `game-compat/big-buck-world/docs/startup.md` for current gameplay/save evidence. Its guest tests run on `i686-unknown-linux-gnu`; OSS tests cover a muted device and cancellation of a playback thread.

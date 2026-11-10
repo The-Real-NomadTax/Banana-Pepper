@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="BananaTheme" parent="android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">#1b1b1b</item>
+        <item name="android:colorBackground">#1d1d1d</item>
+        <item name="android:textColorPrimary">#d7d7d7</item>
+        <item name="android:textColorSecondary">#b4b4b4</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <style name="BananaTheme_teal" parent="BananaTheme"><item name="android:colorAccent">#48d5bc</item><item name="android:colorControlActivated">#48d5bc</item></style>
+    <style name="BananaTheme_fiery_red" parent="BananaTheme"><item name="android:colorAccent">#ff6644</item><item name="android:colorControlActivated">#ff6644</item></style>
+    <style name="BananaTheme_midnight_blue" parent="BananaTheme"><item name="android:colorAccent">#75aeff</item><item name="android:colorControlActivated">#75aeff</item></style>
+    <style name="BananaTheme_emerald" parent="BananaTheme"><item name="android:colorAccent">#4ddc8f</item><item name="android:colorControlActivated">#4ddc8f</item></style>
+    <style name="BananaTheme_lime" parent="BananaTheme"><item name="android:colorAccent">#bee65a</item><item name="android:colorControlActivated">#bee65a</item></style>
+    <style name="BananaTheme_amber" parent="BananaTheme"><item name="android:colorAccent">#ffb841</item><item name="android:colorControlActivated">#ffb841</item></style>
+    <style name="BananaTheme_gold" parent="BananaTheme"><item name="android:colorAccent">#efd070</item><item name="android:colorControlActivated">#efd070</item></style>
+    <style name="BananaTheme_tangerine" parent="BananaTheme"><item name="android:colorAccent">#ff994e</item><item name="android:colorControlActivated">#ff994e</item></style>
+    <style name="BananaTheme_rose" parent="BananaTheme"><item name="android:colorAccent">#ff89a5</item><item name="android:colorControlActivated">#ff89a5</item></style>
+    <style name="BananaTheme_magenta" parent="BananaTheme"><item name="android:colorAccent">#f46fdc</item><item name="android:colorControlActivated">#f46fdc</item></style>
+    <style name="BananaTheme_violet" parent="BananaTheme"><item name="android:colorAccent">#b98bff</item><item name="android:colorControlActivated">#b98bff</item></style>
+    <style name="BananaTheme_lavender" parent="BananaTheme"><item name="android:colorAccent">#c9b7ff</item><item name="android:colorControlActivated">#c9b7ff</item></style>
+    <style name="BananaTheme_cyan" parent="BananaTheme"><item name="android:colorAccent">#4ddef6</item><item name="android:colorControlActivated">#4ddef6</item></style>
+    <style name="BananaTheme_ice" parent="BananaTheme"><item name="android:colorAccent">#a8e1f4</item><item name="android:colorControlActivated">#a8e1f4</item></style>
+    <style name="BananaTheme_ocean" parent="BananaTheme"><item name="android:colorAccent">#48b0df</item><item name="android:colorControlActivated">#48b0df</item></style>
+    <style name="BananaTheme_slate" parent="BananaTheme"><item name="android:colorAccent">#bfcbdc</item><item name="android:colorControlActivated">#bfcbdc</item></style>
+    <style name="BananaTheme_copper" parent="BananaTheme"><item name="android:colorAccent">#e1a67e</item><item name="android:colorControlActivated">#e1a67e</item></style>
+    <style name="BananaTheme_mint" parent="BananaTheme"><item name="android:colorAccent">#9decc9</item><item name="android:colorControlActivated">#9decc9</item></style>
+</resources>
