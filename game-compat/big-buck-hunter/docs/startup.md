@@ -120,3 +120,24 @@ stopped with code 255 after a calibration shot; the second run and a repeated
 target shot stayed running. The intermittent exit is unexplained. Full scored
 hunts, high-score persistence and long sessions remain unverified on the Thor. Source files were neither changed nor extracted;
 temporary diagnostics were removed and the original sound setting was restored.
+
+### Thor stall/crash follow-up (2026-11-10)
+
+The user observed exits after physical button/stick input during a frozen frame,
+with both renderer selections; touch input was not checked. The Android backend
+currently forces llvmpipe for either selection, so these are not independent GPU
+and software paths. Temporary Box64 LOG=1, SHOWSEGV=1 and SHOWBT=1 diagnostics
+produced a startup crash before the window opened, without needing input. The
+native stack runs through Mesa glFlush, LLVM MCJIT shader compilation,
+SmallVectorBase<unsigned int>::grow_pod, Box64's realloc interposer and native
+libc realloc. The fault accessed 0x32aa930bfffffff8; the guest has a SIGSEGV handler
+at 0x08065c10. This points investigation toward native allocation/heap handling
+during shader compilation; the allocation's corruption source is not identified.
+It does not establish an input callback race or prove every prior exit has this
+cause. The earlier aligned-allocation patch is still present.
+
+Diagnostic run: d7d924ded471434f. The untracked host copy of game.log is
+`/tmp/thor-stall-game.log`; the original remains in the device session directory.
+Box64's runtime rc file was restored byte-for-byte after capture. No game files
+or bindings were changed. Testing stopped at the user's request before device
+disconnection; no crash fix was made in this follow-up.
