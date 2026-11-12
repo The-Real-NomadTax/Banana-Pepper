@@ -240,6 +240,7 @@ const CROSSHAIR_SPEED: i32 = 700;
 struct Controller {
     devices: crate::platform::Devices,
     players: session::Players,
+    cursors: [pad::Cursor; pad::MAX_PLAYERS],
 }
 static CONTROLLER: Mutex<Option<Controller>> = Mutex::new(None);
 
@@ -274,6 +275,10 @@ pub fn controller_frame(focused: bool) {
         Controller {
             devices: crate::platform::Devices::new(inputs),
             players,
+            cursors: [0, 1].map(|gun| {
+                let (x, y) = aim_position(gun);
+                pad::Cursor::new(x, y)
+            }),
         }
     });
     let states = if focused {
@@ -292,11 +297,15 @@ pub fn controller_frame(focused: bool) {
     let mut aims = Vec::new();
     for gun in 0..c.players.inputs.players {
         let (x, y) = aim_position(gun);
-        let mut cursor = pad::Cursor::new(x, y);
+        let cursor = &mut c.cursors[gun];
+        // Retain fractional movement unless a mouse callback relocated the gun.
+        if (cursor.x, cursor.y) != (x, y) {
+            *cursor = pad::Cursor::new(x, y);
+        }
         if c.players.aim(
             gun,
             &states[gun],
-            &mut cursor,
+            cursor,
             elapsed,
             CROSSHAIR_SPEED,
             640,

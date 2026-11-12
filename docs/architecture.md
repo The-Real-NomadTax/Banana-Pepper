@@ -50,3 +50,5 @@ Android uses the same view preparation and sessions behind its native Kotlin UI.
 Big Buck World illustrates title-family reuse: its plan mounts the supplied response corpus through the same view, its guest reads those files through Linux/Water library calls, and it shares Pro's cabinet input code. Live memory protection remains in the title adapter; durable game writes remain in the VFS overlay.
 
 The Android Box32 allocator patches preserve 16-byte block header alignment during both allocation and realloc growth. The correction is generic runtime code; game adapters and source views are unchanged.
+
+Controller aim sensitivity is per player in shared settings and consumed by the common cursor implementation. Cursor style scales velocity; centered style limits travel speed toward the stick target and back to neutral, preserving screen-edge reach. Streamed controllers honor that configuration even in touch-enabled keyboard/mouse sessions.

@@ -22,15 +22,30 @@ pub fn inputs() -> pad::Inputs {
 
 /// Stick-aim mode for this player's controller. Pointer devices stay direct.
 pub fn aim_mode(player: usize) -> pad::AimMode {
-    static MODES: OnceLock<[pad::AimMode; 2]> = OnceLock::new();
-    let modes = MODES.get_or_init(|| {
+    static MODES: OnceLock<([pad::AimMode; 2], bool)> = OnceLock::new();
+    let (modes, streamed) = MODES.get_or_init(|| {
         let text = std::env::var("ARCADE_AIM_MODES").ok();
-        [0, 1].map(|p| pad::AimMode::for_player(text.as_deref().map(str::as_bytes), p))
+        let modes = [0, 1].map(|p| pad::AimMode::for_player(text.as_deref().map(str::as_bytes), p));
+        (modes, std::env::var_os("ARCADE_PAD_FILE").is_some())
     });
     match inputs().methods[player.min(1)] {
         pad::Method::XInput | pad::Method::DirectInput => modes[player.min(1)],
+        // The session controller stream feeds player one alongside touch input.
+        // Direct pointer positions still bypass stick aiming in Players::aim.
+        _ if player == 0 && *streamed => modes[0],
         _ => pad::AimMode::Cursor,
     }
+}
+
+/// Per-player controller sensitivity; absent or invalid values retain 100%.
+pub fn aim_sensitivity(player: usize) -> u32 {
+    static VALUES: OnceLock<[u32; 2]> = OnceLock::new();
+    VALUES.get_or_init(|| {
+        let text = std::env::var("ARCADE_AIM_SENSITIVITY").unwrap_or_default();
+        [0, 1].map(|p| text.split(',').nth(p).and_then(|v| v.parse::<u32>().ok())
+            .filter(|v| (pad::AIM_SENSITIVITY_MIN..=pad::AIM_SENSITIVITY_MAX).contains(v))
+            .unwrap_or(pad::AIM_SENSITIVITY_DEFAULT))
+    })[player.min(1)]
 }
 
 /// A player's movement axes (`ARCADE_MOVE`, `ARCADE_MOVE_P2`), or `default`.
@@ -177,6 +192,7 @@ impl Players {
             Some(_) => false,
             None => cursor.step_mode(
                 aim_mode(player),
+                aim_sensitivity(player),
                 state.movement(&self.moves[player]),
                 elapsed,
                 speed,
@@ -190,6 +206,60 @@ impl Players {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn streamed_controller_honors_centered_aim_in_touch_sessions() {
+        // Session settings are cached process-wide; use a child to exercise the
+        // real Android environment without racing other tests' environment.
+        const CHILD: &str = "BANANA_STREAM_AIM_TEST";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "session::tests::streamed_controller_honors_centered_aim_in_touch_sessions",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .env("ARCADE_PLAYERS", "1")
+                .env("ARCADE_INPUTS", "keyboard_mouse,xinput")
+                .env("ARCADE_AIM_MODES", "centered,cursor")
+                .env("ARCADE_AIM_SENSITIVITY", "50,125")
+                .env("ARCADE_PAD_FILE", "/run/af/controller.bin")
+                .env_remove("ARCADE_MOVE")
+                .env_remove("ARCADE_MOVE_P2")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        let players = Players::new("", "");
+        assert_eq!(players.inputs.methods[0], pad::Method::KeyboardMouse);
+        assert_eq!(aim_sensitivity(0), 50);
+        assert_eq!(aim_sensitivity(1), 125);
+        let mut cursor = pad::Cursor::new(320, 240);
+        let right = Pad {
+            lx: i16::MAX,
+            ..Pad::default()
+        };
+        assert!(players.aim(0, &right, &mut cursor, 16, 640, 640, 480));
+        for _ in 0..100 { players.aim(0, &right, &mut cursor, 16, 640, 640, 480); }
+        assert_eq!((cursor.x, cursor.y), (639, 240));
+        assert!(players.aim(0, &Pad::default(), &mut cursor, 16, 640, 640, 480));
+        for _ in 0..100 { players.aim(0, &Pad::default(), &mut cursor, 16, 640, 640, 480); }
+        assert_eq!((cursor.x, cursor.y), (320, 240));
+        // Direct pointer coordinates still bypass the controller aim style.
+        let pointer = Pad {
+            pointer: Some((u16::MAX, 0)),
+            ..Pad::default()
+        };
+        players.aim(0, &pointer, &mut cursor, 16, 640, 640, 480);
+        assert_eq!((cursor.x, cursor.y), (639, 0));
+    }
 
     #[test]
     fn back_and_start_together_quit() {

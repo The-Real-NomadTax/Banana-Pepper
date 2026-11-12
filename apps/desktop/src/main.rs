@@ -942,6 +942,18 @@ fn control_player_card(
                             ));
                         }
                         ui.end_row();
+                        ui.label("Aim sensitivity");
+                        let sensitivity = egui::Slider::new(
+                            &mut settings.aim_sensitivity[player],
+                            banana_input::pad::AIM_SENSITIVITY_MIN..=banana_input::pad::AIM_SENSITIVITY_MAX,
+                        ).suffix("%");
+                        if ui.add(sensitivity)
+                            .on_hover_text("Lower values slow crosshair travel; 100% is the default. Centered aim still reaches every screen edge.")
+                            .changed()
+                        {
+                            *change = Some(format!("{} player {} aim sensitivity changed", profile.title, player + 1));
+                        }
+                        ui.end_row();
                     }
                 });
             ui.add_space(10.0);

@@ -166,3 +166,16 @@ The corrected packaged Box64 remains installed.
 Android Controls now includes Stick aim with Cursor and Return to center, using
 the same shared aiming implementation as desktop. The Thor UI was checked and
 Big Buck’s saved `p1_aim` set to `centered`; it applies at the next game launch.
+
+The subsequent runtime check found that keyboard/mouse sessions forced cursor
+aim despite that saved setting. The shared input resolver now honors player
+one’s configured aim mode when a session controller stream is present. The
+regression test exercises the actual environment through Players, checking full
+stick deflection and exact centering on release; guest resources must be rebuilt
+with this correction, not just the Kotlin UI.
+
+Controls also provides a shared 10–200% aim sensitivity slider (100% default),
+matching desktop. Lower centered sensitivity limits crosshair travel speed toward the stick target
+and back to neutral while retaining screen-edge reach. Fractional cursor state
+is retained between JAMMA controller polls so low sensitivity still progresses. The Thor’s Controls UI saved the
+user’s selected 24% sensitivity with centered aim retained.

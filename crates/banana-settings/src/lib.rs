@@ -227,6 +227,8 @@ pub struct GameSettings {
     pub inputs: [InputMethod; 2],
     /// Each player's gun-stick aim behavior.
     pub aim_modes: [AimMode; 2],
+    /// Per-player stick aim sensitivity, percent (10..=200).
+    pub aim_sensitivity: [u32; 2],
     /// Input type shown by the shared operator binding editor.
     pub operator_input: InputMethod,
 }
@@ -294,6 +296,7 @@ impl GameSettings {
             players: 1,
             inputs: [InputMethod::XInput; 2],
             aim_modes: [AimMode::Cursor; 2],
+            aim_sensitivity: [banana_input::pad::AIM_SENSITIVITY_DEFAULT; 2],
             operator_input: InputMethod::XInput,
         }
     }
@@ -349,6 +352,9 @@ impl GameSettings {
                 format!("{},{}", self.aim_modes[0].id(), self.aim_modes[1].id()),
             ));
         }
+        if self.aim_sensitivity != [banana_input::pad::AIM_SENSITIVITY_DEFAULT; 2] {
+            env.push(("ARCADE_AIM_SENSITIVITY", format!("{},{}", self.aim_sensitivity[0], self.aim_sensitivity[1])));
+        }
         match self.vsync {
             VSync::Default => {}
             VSync::On => {
@@ -382,6 +388,7 @@ impl GameSettings {
                 if self.fullscreen { "1" } else { "0" }.into(),
             ),
             ("ARCADE_RENDERER", self.renderer.id().into()),
+            ("ARCADE_AIM_SENSITIVITY", format!("{},{}", self.aim_sensitivity[0], self.aim_sensitivity[1])),
             ("ARCADE_VSYNC", self.vsync.id().into()),
             (
                 "ARCADE_AIM_MODES",
@@ -458,6 +465,13 @@ impl GameSettings {
                     "2" => 2,
                     _ => return Err(format!("players must be 1 or 2, not \"{value}\"")),
                 }
+            }
+            "p1_aim_sensitivity" | "p2_aim_sensitivity" => {
+                let percent = value.parse::<u32>().map_err(|_| format!("{key} must be a percentage"))?;
+                if !(banana_input::pad::AIM_SENSITIVITY_MIN..=banana_input::pad::AIM_SENSITIVITY_MAX).contains(&percent) {
+                    return Err(format!("{key} must be 10 to 200 percent"));
+                }
+                self.aim_sensitivity[usize::from(key == "p2_aim_sensitivity")] = percent;
             }
             "p1_aim" | "p2_aim" => {
                 let mode = AimMode::parse(value.to_ascii_lowercase().as_bytes())
@@ -552,12 +566,12 @@ impl Settings {
             {
                 return Err(at(format!("[{id}] has no crosshair setting")));
             }
-            if matches!(key.trim(), "p1_aim" | "p2_aim")
+            if matches!(key.trim(), "p1_aim" | "p2_aim" | "p1_aim_sensitivity" | "p2_aim_sensitivity")
                 && profile(id).is_some_and(|p| !p.input_methods.contains(&InputMethod::RawInput))
             {
                 return Err(at(format!("[{id}] has no gun-stick aim setting")));
             }
-            if matches!(key.trim(), "players" | "p2_input" | "p2_aim")
+            if matches!(key.trim(), "players" | "p2_input" | "p2_aim" | "p2_aim_sensitivity")
                 && value.trim() != "1"
                 && profile(id).is_some_and(|p| p.max_players < 2)
             {
@@ -637,6 +651,7 @@ impl Settings {
                             player + 1,
                             g.aim_modes[player].id()
                         );
+                        out += &format!("p{}_aim_sensitivity = {}  # percent, 10 to 200\n", player + 1, g.aim_sensitivity[player]);
                     }
                 }
             }

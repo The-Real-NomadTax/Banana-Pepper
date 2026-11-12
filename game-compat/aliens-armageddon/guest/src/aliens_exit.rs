@@ -622,6 +622,7 @@ impl GunAim {
         state: &crate::pad::Pad,
         moves: &crate::pad::Movement,
         mode: crate::pad::AimMode,
+        sensitivity: u32,
         elapsed: u32,
     ) {
         // A mouse or light gun of the player's own points directly.
@@ -630,6 +631,7 @@ impl GunAim {
             None => {
                 self.cursor.step_mode(
                     mode,
+                    sensitivity,
                     state.movement(moves),
                     elapsed,
                     POINTER_SPEED,
@@ -800,7 +802,7 @@ impl Controller {
             self.guns.iter_mut().zip(states).zip(self.moves).enumerate()
         {
             if focused && let Some(gun) = gun {
-                gun.update(&state, &moves, crate::evdev_pad::aim_mode(player), elapsed);
+                gun.update(&state, &moves, crate::evdev_pad::aim_mode(player), banana_input::session::aim_sensitivity(player), elapsed);
             }
         }
         for output in &mut self.outputs {

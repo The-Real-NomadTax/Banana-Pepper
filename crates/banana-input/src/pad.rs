@@ -630,6 +630,11 @@ impl AimMode {
     }
 }
 
+/// Controller aim sensitivity, percent of the default response.
+pub const AIM_SENSITIVITY_MIN: u32 = 10;
+pub const AIM_SENSITIVITY_MAX: u32 = 200;
+pub const AIM_SENSITIVITY_DEFAULT: u32 = 100;
+
 /// Moves a pointer with stick input. Speed grows with deflection (squared
 /// response, so small movements are precise).
 #[derive(Clone, Copy, Debug)]
@@ -646,19 +651,25 @@ impl Cursor {
         Self { x, y, fx: 0, fy: 0 }
     }
 
-    /// Cursor mode integrates stick velocity; centered mode maps stick position
-    /// to the screen every frame, including the frame the stick is released.
+    /// Cursor mode integrates stick velocity; centered mode travels toward the
+    /// stick position at the selected speed, returning to center on release.
     pub fn step_mode(
         &mut self,
         mode: AimMode,
+        sensitivity: u32,
         aim: (i32, i32),
         elapsed_ms: u32,
         speed: i32,
         width: i32,
         height: i32,
     ) -> bool {
+        let sensitivity = sensitivity.clamp(AIM_SENSITIVITY_MIN, AIM_SENSITIVITY_MAX);
         if mode == AimMode::Cursor {
-            return self.step(aim, elapsed_ms, speed, width, height);
+            return self.step(
+                aim, elapsed_ms,
+                (i64::from(speed) * i64::from(sensitivity) / 100) as i32,
+                width, height,
+            );
         }
         let point = |value: i32, size: i32| {
             let last = (size - 1).max(0);
@@ -667,11 +678,32 @@ impl Cursor {
             let radius = if value < 0 { center } else { last - center };
             center + (i64::from(value) * i64::from(radius) / i64::from(AXIS_MAX)) as i32
         };
-        let next = (point(aim.0, width), point(aim.1, height));
-        let moved = (self.x, self.y) != next;
-        (self.x, self.y) = next;
-        (self.fx, self.fy) = (0, 0);
-        moved
+        let old = (self.x, self.y);
+        self.x = self.x.clamp(0, (width - 1).max(0));
+        self.y = self.y.clamp(0, (height - 1).max(0));
+        if self.x != old.0 { self.fx = 0; }
+        if self.y != old.1 { self.fy = 0; }
+        let target = (point(aim.0, width), point(aim.1, height));
+        // Move toward the absolute stick target at the selected rate. Keep
+        // fractional pixels so low sensitivity still moves on short frames.
+        let scale = i64::from(AXIS_MAX);
+        let dx = i64::from(target.0 - self.x) * scale - i64::from(self.fx);
+        let dy = i64::from(target.1 - self.y) * scale - i64::from(self.fy);
+        let distance = dx.abs().max(dy.abs());
+        let travel = i64::from(speed.max(0)) * i64::from(sensitivity)
+            * i64::from(elapsed_ms.min(100)) * scale / 100_000;
+        if distance <= travel {
+            (self.x, self.y) = target;
+            (self.fx, self.fy) = (0, 0);
+        } else if travel > 0 {
+            let x = i64::from(self.fx) + dx * travel / distance;
+            let y = i64::from(self.fy) + dy * travel / distance;
+            self.x += (x / scale) as i32;
+            self.y += (y / scale) as i32;
+            self.fx = (x % scale) as i32;
+            self.fy = (y % scale) as i32;
+        }
+        old != (self.x, self.y)
     }
 
     /// Advance by `elapsed_ms` with `aim` from [`Pad::aim`]; `speed` is the
@@ -938,21 +970,44 @@ mod tests {
         assert_eq!((c.x, c.y), (0, 0));
     }
     #[test]
-    fn centered_aim_maps_position_and_returns_to_exact_center() {
-        let mut c = Cursor::new(12, 34);
-        assert!(c.step_mode(AimMode::Centered, (AXIS_MAX, -AXIS_MAX), 16, 800, 640, 480));
-        assert_eq!((c.x, c.y), (639, 0));
-        assert!(!c.step_mode(AimMode::Centered, (AXIS_MAX, -AXIS_MAX), 100, 200, 640, 480));
-        assert!(c.step_mode(AimMode::Centered, (0, 0), 16, 800, 640, 480));
-        assert_eq!((c.x, c.y), (320, 240));
-        c.step_mode(AimMode::Centered, (-AXIS_MAX, AXIS_MAX), 0, 0, 640, 480);
-        assert_eq!((c.x, c.y), (0, 479));
-        c.step_mode(AimMode::Centered, (AXIS_MAX / 2, 0), 16, 800, 640, 480);
-        assert_eq!((c.x, c.y), (479, 240));
-        c.step_mode(AimMode::Centered, (0, 0), 16, 800, 1360, 768);
-        assert_eq!((c.x, c.y), (680, 384));
-        assert!(!c.step_mode(AimMode::Cursor, (0, 0), 16, 800, 1360, 768));
-        assert_eq!((c.x, c.y), (680, 384));
+    fn sensitivity_limits_full_stick_travel_and_preserves_edges_and_center() {
+        for mode in [AimMode::Cursor, AimMode::Centered] {
+            let mut slow = Cursor::new(320, 240);
+            let mut fast = slow;
+            for _ in 0..10 {
+                slow.step_mode(mode, 10, (AXIS_MAX, 0), 16, 800, 640, 480);
+                fast.step_mode(mode, 200, (AXIS_MAX, 0), 16, 800, 640, 480);
+            }
+            assert!(slow.x > 320 && slow.x < 340);
+            assert!(fast.x - 320 > 10 * (slow.x - 320));
+        }
+        for percent in [AIM_SENSITIVITY_MIN, 50, 100, AIM_SENSITIVITY_MAX] {
+            let mut cursor = Cursor::new(320, 240);
+            for target in [((AXIS_MAX, -AXIS_MAX), (639, 0)), ((-AXIS_MAX, AXIS_MAX), (0, 479)), ((0, 0), (320, 240))] {
+                for _ in 0..1000 {
+                    cursor.step_mode(AimMode::Centered, percent, target.0, 16, 800, 640, 480);
+                }
+                assert_eq!((cursor.x, cursor.y), target.1);
+            }
+        }
+        let mut stalled = Cursor::new(320, 240);
+        stalled.step_mode(AimMode::Centered, 10, (AXIS_MAX, 0), 5000, 800, 640, 480);
+        assert_eq!(stalled.x, 328); // At most 100 ms of travel after a stall.
+    }
+
+    #[test]
+    fn centered_aim_reaches_position_and_returns_to_exact_center() {
+        let mut cursor = Cursor::new(12, 34);
+        for (aim, expected) in [((AXIS_MAX, -AXIS_MAX), (639, 0)), ((0, 0), (320, 240)), ((-AXIS_MAX, AXIS_MAX), (0, 479)), ((AXIS_MAX / 2, 0), (479, 240))] {
+            for _ in 0..100 {
+                cursor.step_mode(AimMode::Centered, 100, aim, 16, 800, 640, 480);
+            }
+            assert_eq!((cursor.x, cursor.y), expected);
+            assert!(!cursor.step_mode(AimMode::Centered, 100, aim, 100, 800, 640, 480));
+        }
+        assert!(!cursor.step_mode(AimMode::Centered, 100, (0, 0), 0, 800, 640, 480));
+        for _ in 0..100 { cursor.step_mode(AimMode::Centered, 100, (0, 0), 16, 800, 1360, 768); }
+        assert_eq!((cursor.x, cursor.y), (680, 384));
     }
 
     #[test]

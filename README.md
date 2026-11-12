@@ -30,7 +30,7 @@ Big Buck World 1.20 has its own compatibility entry and shares Pro's JAMMA/GLUT 
 
 Android startup fixes for the AYN Thor are documented in [the Android verification notes](docs/android.md#ayn-thor-startup-follow-up-2026-11-09). Rebuild Box64 and the APK together to receive the aligned-allocation, realloc alignment and audio credential fixes.
 
-Android mirrors the desktop library, per-game settings menus and 18 themes with touch-friendly layouts. Android gamepads feed the shared game bindings with press-to-bind controls and return-to-center aiming, and on-screen controls can be hidden per game. Existing ZArchives can be imported; ZAR conversion stays on desktop.
+Android mirrors the desktop library, per-game settings menus and 18 themes with touch-friendly layouts. Android gamepads feed the shared game bindings with press-to-bind controls, adjustable sensitivity and return-to-center aiming, and on-screen controls can be hidden per game. Existing ZArchives can be imported; ZAR conversion stays on desktop.
 
 ## Storage
 

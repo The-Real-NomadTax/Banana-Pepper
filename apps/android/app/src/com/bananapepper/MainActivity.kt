@@ -265,6 +265,23 @@ class MainActivity : Activity() {
                 })
                 if(profile!=null && !profile.isNull("stick_aim")) {
                     choice("Stick aim","p1_aim",profile.getString("stick_aim"),choices(profile.getJSONArray("aim_modes")))
+                    val sensitivityLabel=text("Aim sensitivity: "+profile.getInt("aim_sensitivity")+"%",16,ink)
+                    content.addView(sensitivityLabel)
+                    content.addView(SeekBar(this).apply {
+                        min=profile.getInt("sensitivity_min"); max=profile.getInt("sensitivity_max"); progress=profile.getInt("aim_sensitivity")
+                        contentDescription="Controller aim sensitivity percent"
+                        thumbTintList=android.content.res.ColorStateList.valueOf(accent); progressTintList=android.content.res.ColorStateList.valueOf(accent)
+                        setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+                            override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean) { sensitivityLabel.text="Aim sensitivity: $value%" }
+                            override fun onStartTrackingTouch(bar:SeekBar?) {}
+                            override fun onStopTrackingTouch(bar:SeekBar?) { save("p1_aim_sensitivity",progress.toString()) }
+                        })
+                        setOnKeyListener { _,code,event ->
+                            if(event.action==KeyEvent.ACTION_UP && code in listOf(KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_RIGHT))save("p1_aim_sensitivity",progress.toString())
+                            false
+                        }
+                    })
+                    content.addView(text("Lower sensitivity slows crosshair travel and its return to center. 100% is the default. Changes apply next launch.",14,muted))
                     content.addView(text("Return to center follows the stick position and centers when released. Cursor aim moves the crosshair and leaves it where you stop.",14,muted))
                 }
                 content.addView(text("Android gamepads use the bindings below for player one. Touch aim and cabinet buttons also work. Press Android Back or the controller Menu button for the game menu.",14,muted).apply { setPadding(0,dp(16),0,dp(8)) })

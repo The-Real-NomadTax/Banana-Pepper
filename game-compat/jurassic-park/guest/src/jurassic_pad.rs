@@ -189,6 +189,7 @@ pub fn frame() {
             inputs
                 .mouse()
                 .map_or(crate::pad::AimMode::Cursor, crate::evdev_pad::aim_mode),
+            inputs.mouse().map_or(crate::pad::AIM_SENSITIVITY_DEFAULT, banana_input::session::aim_sensitivity),
             pointer.movement(&pointer_moves),
             elapsed,
             width * SPEED_PER_WIDTH,

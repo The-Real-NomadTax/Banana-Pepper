@@ -203,12 +203,13 @@ fn settings(request: &Value) -> Result<Value, String> {
                 "crosshair",
                 "crosshair_size",
                 "p1_aim",
+                "p1_aim_sensitivity",
             ]
             .contains(&key)
             {
                 return Err("This setting is not supported by Android sessions".into());
             }
-            if key == "p1_aim" && !profile.input_methods.contains(&InputMethod::RawInput) {
+            if matches!(key, "p1_aim" | "p1_aim_sensitivity") && !profile.input_methods.contains(&InputMethod::RawInput) {
                 return Err("This game has no controller aiming mode".into());
             }
             let value = required(request, "value")?;
@@ -272,6 +273,8 @@ fn settings(request: &Value) -> Result<Value, String> {
             "crosshair":p.crosshair.as_ref().map(|_|g.crosshair.id()),"crosshair_size":g.crosshair_size,
             "summary":g.summary(),
             "stick_aim":p.input_methods.contains(&InputMethod::RawInput).then(||g.aim_modes[0].id()),
+            "aim_sensitivity":g.aim_sensitivity[0],
+            "sensitivity_min":banana_input::pad::AIM_SENSITIVITY_MIN,"sensitivity_max":banana_input::pad::AIM_SENSITIVITY_MAX,
             "aim_modes":([AimMode::Cursor,AimMode::Centered]).map(|mode|json!({"id":mode.id(),"label":mode.label()})),
             "resolutions":banana_settings::RESOLUTIONS.iter().map(|(w,h)|format!("{w}x{h}")).collect::<Vec<_>>(),
             "vsyncs":VSync::ALL.map(|v|json!({"id":v.id(),"label":v.label()})),
@@ -539,6 +542,13 @@ mod tests {
         assert_eq!(settings(&request(second)).unwrap(), original);
         let stored = banana_settings::Settings::load(&directory.join("config/settings.cfg")).unwrap();
         assert!(stored.game(first.config_key()).guest_env().iter().any(|(key,value)| *key == "ARCADE_AIM_MODES" && value.starts_with("centered,")));
+        change["key"] = json!("p1_aim_sensitivity");
+        change["value"] = json!("50");
+        assert_eq!(settings(&change).unwrap()["profile"]["aim_sensitivity"], 50);
+        assert_eq!(settings(&request(first)).unwrap()["profile"]["aim_sensitivity"], 50);
+        assert_eq!(settings(&request(second)).unwrap(), original);
+        let stored = banana_settings::Settings::load(&directory.join("config/settings.cfg")).unwrap();
+        assert!(stored.game(first.config_key()).guest_env().iter().any(|(key,value)| *key == "ARCADE_AIM_SENSITIVITY" && value == "50,100"));
         let path = directory.join("config/settings.cfg");
         let before = fs::read(&path).unwrap();
         for (key, value) in [
@@ -547,6 +557,8 @@ mod tests {
             ("backend", "water"),
             ("players", "2"),
             ("p1_aim", "invalid"),
+            ("p1_aim_sensitivity", "9"),
+            ("p1_aim_sensitivity", "201"),
         ] {
             change["key"] = json!(key);
             change["value"] = json!(value);
@@ -567,6 +579,7 @@ mod tests {
         let restored = settings(&reset).unwrap();
         assert_eq!(restored["profile"]["audio"], true);
         assert_eq!(restored["profile"]["stick_aim"], "cursor");
+        assert_eq!(restored["profile"]["aim_sensitivity"], 100);
         let layout = first.control_layout().unwrap();
         let action = layout.actions.iter().find(|a| !a.pad_only).unwrap();
         let mut binding = request(first);

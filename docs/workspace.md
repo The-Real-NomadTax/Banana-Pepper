@@ -33,3 +33,5 @@ Android execution plumbing lives in `backends/android/`: its Rust backend owns p
 Big Buck World owns its metadata, executable transform, response adapter and artifact declarations in `game-compat/big-buck-world`. Its guest crate includes Pro's JAMMA/GLUT and device modules, with build-specific hook addresses declared separately by each title.
 
 Android’s pinned Box64 source is rebuilt when its declared patches change. The game-free allocator fixture covers aligned allocation and repeated realloc growth, checking data preservation and the allocator header alignment; it is built by `cargo xtask android allocator-probe` and is never shipped.
+
+`banana-settings` persists per-player aim sensitivity; `banana-input` applies it through shared controller aiming. Android and desktop Controls sliders use the same percent range and validators. Title adapters use the common aiming implementation and retain per-player cursor state across frames.

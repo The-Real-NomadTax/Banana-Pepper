@@ -25,9 +25,13 @@ Resolution, VSync, renderer, supported crosshair styles/sizes and sound apply to
 the next launch. Selecting an action opens press-to-bind for Android gamepad
 buttons, triggers, D-pad or keyboard keys; controller-only actions are included.
 For games with controller aiming, Controls also exposes Stick aim: Cursor or
-Return to center, using the shared per-game `p1_aim` setting. The latter maps
-stick position to the crosshair and centers it when released; edits apply on
-the next launch.
+Return to center, using the shared per-game `p1_aim` setting. The latter moves
+toward the stick position and returns to center when released; edits apply on
+the next launch. Aim sensitivity ranges from 10–200% (100% default). Lower values
+slow cursor movement; centered aim travels toward the stick position at a
+limited rate, including the return to center, while retaining screen-edge reach. Both frontends use the
+shared per-player `p1_aim_sensitivity` / `p2_aim_sensitivity` settings and
+`ARCADE_AIM_SENSITIVITY` guest environment.
 A capture replaces bindings of the same type and keeps the other type. Back or
 Escape cancels, and Type names retains the comma-separated editor. Capture times
 out after 15 seconds; Rust validates edits before saving. Cabinet key bindings
@@ -270,5 +274,8 @@ digital triggers into the shared XInput-style Pad model. The input socket sends
 backend publishes a sequenced 32-byte session file at `/run/af/controller.bin`
 (`ARCADE_PAD_FILE`; Wine uses its Z: path). Linux and Windows guest device readers
 merge this into player one; existing title bindings and `session::Players` still
-own per-frame actions and aiming. Focus loss, removal and transport disconnect
+own per-frame actions and aiming. The shared aim-mode resolver honors player
+one’s selected stick mode when `ARCADE_PAD_FILE` is present even though the
+session uses keyboard/mouse input for touch. Direct pointer coordinates bypass
+stick aiming as before. Focus loss, removal and transport disconnect
 release input; guest readers neutralize unchanged snapshots after one second.
