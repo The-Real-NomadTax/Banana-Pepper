@@ -263,6 +263,10 @@ class MainActivity : Activity() {
                     isChecked=ScreenControls.visible(this@MainActivity,game.getString("id"))
                     setOnCheckedChangeListener { _,checked->ScreenControls.save(this@MainActivity,game.getString("id"),checked) }
                 })
+                if(profile!=null && !profile.isNull("stick_aim")) {
+                    choice("Stick aim","p1_aim",profile.getString("stick_aim"),choices(profile.getJSONArray("aim_modes")))
+                    content.addView(text("Return to center follows the stick position and centers when released. Cursor aim moves the crosshair and leaves it where you stop.",14,muted))
+                }
                 content.addView(text("Android gamepads use the bindings below for player one. Touch aim and cabinet buttons also work. Press Android Back or the controller Menu button for the game menu.",14,muted).apply { setPadding(0,dp(16),0,dp(8)) })
                 content.addView(text(data.optString("control_note",""),14,muted))
                 val controls=data.getJSONArray("controls")

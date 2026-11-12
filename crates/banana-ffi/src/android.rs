@@ -177,7 +177,7 @@ fn catalog(request: &Value) -> Result<Value, String> {
 
 /// The frontend edits the same validated settings and bindings used by sessions.
 fn settings(request: &Value) -> Result<Value, String> {
-    use banana_settings::{Crosshair, Renderer, Settings, VSync};
+    use banana_settings::{AimMode, Crosshair, InputMethod, Renderer, Settings, VSync};
     let game = banana_api::game(required(request, "id")?).ok_or("Unknown game")?;
     let directory = Path::new(required(request, "files")?).join("config");
     if let Some(reset) = request.get("reset") {
@@ -202,10 +202,14 @@ fn settings(request: &Value) -> Result<Value, String> {
                 "audio",
                 "crosshair",
                 "crosshair_size",
+                "p1_aim",
             ]
             .contains(&key)
             {
                 return Err("This setting is not supported by Android sessions".into());
+            }
+            if key == "p1_aim" && !profile.input_methods.contains(&InputMethod::RawInput) {
+                return Err("This game has no controller aiming mode".into());
             }
             let value = required(request, "value")?;
             if value.contains(['\n', '\r', '#', '[', ']']) {
@@ -267,6 +271,8 @@ fn settings(request: &Value) -> Result<Value, String> {
             "vsync":g.vsync.id(),"renderer":g.renderer.id(),"audio":g.audio,
             "crosshair":p.crosshair.as_ref().map(|_|g.crosshair.id()),"crosshair_size":g.crosshair_size,
             "summary":g.summary(),
+            "stick_aim":p.input_methods.contains(&InputMethod::RawInput).then(||g.aim_modes[0].id()),
+            "aim_modes":([AimMode::Cursor,AimMode::Centered]).map(|mode|json!({"id":mode.id(),"label":mode.label()})),
             "resolutions":banana_settings::RESOLUTIONS.iter().map(|(w,h)|format!("{w}x{h}")).collect::<Vec<_>>(),
             "vsyncs":VSync::ALL.map(|v|json!({"id":v.id(),"label":v.label()})),
             "renderers":Renderer::ALL.map(|v|json!({"id":v.id(),"label":v.label()})),
@@ -526,6 +532,13 @@ mod tests {
         change["value"] = json!("false");
         assert_eq!(settings(&change).unwrap()["profile"]["audio"], false);
         assert_eq!(settings(&request(second)).unwrap(), original);
+        change["key"] = json!("p1_aim");
+        change["value"] = json!("centered");
+        assert_eq!(settings(&change).unwrap()["profile"]["stick_aim"], "centered");
+        assert_eq!(settings(&request(first)).unwrap()["profile"]["stick_aim"], "centered");
+        assert_eq!(settings(&request(second)).unwrap(), original);
+        let stored = banana_settings::Settings::load(&directory.join("config/settings.cfg")).unwrap();
+        assert!(stored.game(first.config_key()).guest_env().iter().any(|(key,value)| *key == "ARCADE_AIM_MODES" && value.starts_with("centered,")));
         let path = directory.join("config/settings.cfg");
         let before = fs::read(&path).unwrap();
         for (key, value) in [
@@ -533,16 +546,27 @@ mod tests {
             ("audio", "true\nrenderer=software"),
             ("backend", "water"),
             ("players", "2"),
+            ("p1_aim", "invalid"),
         ] {
             change["key"] = json!(key);
             change["value"] = json!(value);
             assert!(settings(&change).is_err(), "{key}={value}");
             assert_eq!(fs::read(&path).unwrap(), before);
         }
+        let no_aim = banana_api::games().iter().find(|game| {
+            game.settings_profile().is_some_and(|p| !p.input_methods.contains(&banana_settings::InputMethod::RawInput))
+        }).unwrap();
+        let mut unsupported = request(*no_aim);
+        assert!(settings(&unsupported).unwrap()["profile"]["stick_aim"].is_null());
+        unsupported["key"] = json!("p1_aim");
+        unsupported["value"] = json!("centered");
+        assert!(settings(&unsupported).is_err());
+        assert_eq!(fs::read(&path).unwrap(), before);
         let mut reset = request(first);
         reset["reset"] = json!("settings");
         let restored = settings(&reset).unwrap();
         assert_eq!(restored["profile"]["audio"], true);
+        assert_eq!(restored["profile"]["stick_aim"], "cursor");
         let layout = first.control_layout().unwrap();
         let action = layout.actions.iter().find(|a| !a.pad_only).unwrap();
         let mut binding = request(first);

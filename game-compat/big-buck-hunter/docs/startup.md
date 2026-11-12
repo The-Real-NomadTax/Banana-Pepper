@@ -162,3 +162,7 @@ The user then spammed shoot, reload and aim input during freezes and confirmed
 the game continued afterward without crashing. Temporary probe executables were
 removed from app storage and the original Box64 rc file restored byte-for-byte.
 The corrected packaged Box64 remains installed.
+
+Android Controls now includes Stick aim with Cursor and Return to center, using
+the same shared aiming implementation as desktop. The Thor UI was checked and
+Big Buck’s saved `p1_aim` set to `centered`; it applies at the next game launch.

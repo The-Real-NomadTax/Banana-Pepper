@@ -24,6 +24,10 @@ capabilities and the shared validated `settings.cfg` / `controls.cfg` files.
 Resolution, VSync, renderer, supported crosshair styles/sizes and sound apply to
 the next launch. Selecting an action opens press-to-bind for Android gamepad
 buttons, triggers, D-pad or keyboard keys; controller-only actions are included.
+For games with controller aiming, Controls also exposes Stick aim: Cursor or
+Return to center, using the shared per-game `p1_aim` setting. The latter maps
+stick position to the crosshair and centers it when released; edits apply on
+the next launch.
 A capture replaces bindings of the same type and keeps the other type. Back or
 Escape cancels, and Type names retains the comma-separated editor. Capture times
 out after 15 seconds; Rust validates edits before saving. Cabinet key bindings
