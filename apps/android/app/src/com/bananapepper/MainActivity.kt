@@ -23,7 +23,7 @@ class MainActivity : Activity() {
     private lateinit var content:LinearLayout
     private lateinit var status:TextView
     private lateinit var progress:ProgressBar
-    private lateinit var importButton:Button
+    private var importMenuItem:MenuItem?=null
     private var entries=JSONArray()
     private var busy=false
     private var pendingImport:String?=null
@@ -56,15 +56,8 @@ class MainActivity : Activity() {
         val page=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Appearance.panel); fitsSystemWindows=true }
         val header=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL; setPadding(dp(16),dp(8),dp(16),dp(8)); setBackgroundColor(Appearance.raised) }
         header.addView(text("Banana pepper",21,accent).apply { setTypeface(null,Typeface.BOLD) },LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(button("Menu",Appearance.control,ink).apply { setOnClickListener { menu(this) } },LinearLayout.LayoutParams(dp(80),dp(48)))
+        header.addView(button("☰",Appearance.control,ink).apply { contentDescription="Menu"; textSize=24f; setPadding(0,0,0,0); setOnClickListener { menu(this) } },LinearLayout.LayoutParams(dp(48),dp(48)))
         page.addView(header)
-        val navigation=LinearLayout(this).apply { setPadding(dp(12),dp(4),dp(12),dp(4)) }
-        for((id,label) in listOf("my" to "My library","global" to "Global library")) {
-            navigation.addView(button(label,if(selectedFilter==id)accent else Appearance.control,if(selectedFilter==id)Color.BLACK else ink).apply {
-                setOnClickListener { selectedFilter=id; selectedGame=null; settingsTab=null; buildPage() }
-            },LinearLayout.LayoutParams(0,dp(48),1f).apply { marginEnd=dp(6) })
-        }
-        page.addView(navigation)
         val search=EditText(this).apply { hint="Search games"; setSingleLine(); setTextColor(ink); setHintTextColor(muted); setText(query); contentDescription="Search games" }
         search.addTextChangedListener(object:android.text.TextWatcher {
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
@@ -85,23 +78,33 @@ class MainActivity : Activity() {
         status=text(if(busy)"Working…" else "${readyCount()} ready · ${entries.length()} supported profiles",12,muted); footer.addView(status)
         status.setOnClickListener { showLog() }
         progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply { max=100; visibility=if(busy)View.VISIBLE else View.GONE; isIndeterminate=true; progressTintList=android.content.res.ColorStateList.valueOf(accent); indeterminateTintList=android.content.res.ColorStateList.valueOf(accent) }; footer.addView(progress)
-        importButton=button("Import game files",accent,Color.BLACK).apply { isEnabled=!busy; setOnClickListener { chooseImport() } }; footer.addView(importButton)
         page.addView(footer)
         setContentView(page)
         renderCards(); renderDetail()
     }
     private fun menu(anchor:View) {
         PopupMenu(this,anchor).apply {
-            for(label in listOf("Theme","Refresh library","Export JSON","Session logs"))menu.add(label)
+            for((id,label) in listOf("my" to "My library","global" to "Global library")) {
+                menu.add(0,if(id=="my")1 else 2,Menu.NONE,label).apply { isCheckable=true; isChecked=selectedFilter==id }
+            }
+            menu.setGroupCheckable(0,true,true)
+            importMenuItem=menu.add(1,3,Menu.NONE,"Import game files").apply { isEnabled=!busy }
+            for(label in listOf("Theme","Refresh library","Export JSON","Session logs"))menu.add(2,Menu.NONE,Menu.NONE,label)
             setOnMenuItemClickListener {
                 when(it.title.toString()) {
+                    "My library"->openLibrary("my")
+                    "Global library"->openLibrary("global")
+                    "Import game files"->chooseImport()
                     "Theme"->chooseTheme()
                     "Refresh library"->refresh()
                     "Export JSON"->{ exporting=true; startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,"arcade-report.json"),3) }
                     "Session logs"->showLog()
                 }; true
-            }; show()
+            }; setOnDismissListener { importMenuItem=null }; show()
         }
+    }
+    private fun openLibrary(filter:String) {
+        selectedFilter=filter; selectedGame=null; settingsTab=null; buildPage()
     }
     private fun chooseTheme() {
         val themes=Appearance.themes
@@ -124,7 +127,7 @@ class MainActivity : Activity() {
     }
     private fun refresh() {
         if(busy)return
-        busy=true; importButton.isEnabled=false
+        busy=true; importMenuItem?.isEnabled=false
         worker.execute {
             try {
                 val result=RustBackend.catalog(this)
@@ -133,9 +136,9 @@ class MainActivity : Activity() {
                     busy=false; entries=result
                     // Existing installs retain their imported games in My library.
                     if(!prefs.contains("added"))prefs.edit().putStringSet("added",(0 until entries.length()).map { entries.getJSONObject(it) }.filter { it.getBoolean("found") }.map { it.getString("id") }.toSet()).apply()
-                    renderCards(); renderDetail(); status.text="${readyCount()} ready · ${entries.length()} supported profiles"; importButton.isEnabled=true
+                    renderCards(); renderDetail(); status.text="${readyCount()} ready · ${entries.length()} supported profiles"; importMenuItem?.isEnabled=true
                 } }
-            } catch(e:Throwable) { handler.post { busy=false; if(!isDestroyed) { importButton.isEnabled=true; status.text="Library unavailable"; alert(e.message?:e.toString()) } } }
+            } catch(e:Throwable) { handler.post { busy=false; if(!isDestroyed) { importMenuItem?.isEnabled=true; status.text="Library unavailable"; alert(e.message?:e.toString()) } } }
         }
     }
     private fun readyCount()=(0 until entries.length()).count { entries.getJSONObject(it).getBoolean("ready") }
@@ -149,8 +152,7 @@ class MainActivity : Activity() {
         val visible=games().filter { (selectedFilter=="global" || it.getString("id") in added()) && it.getString("title").contains(query,true) }
         cards.addView(text("${visible.size} games",12,muted))
         if(visible.isEmpty()) {
-            cards.addView(text(if(query.isNotEmpty())"No matching games." else "Your library is empty. Add games from the global library to build your collection.",16,ink))
-            if(selectedFilter=="my")cards.addView(button("Browse global library",Appearance.control,ink).apply { setOnClickListener { selectedFilter="global"; buildPage() } })
+            cards.addView(text(if(query.isNotEmpty())"No matching games." else "Your library is empty. Open Global library from the menu to add games to your collection.",16,ink))
         }
         for(game in visible) {
             val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)); background=background(Appearance.raised,6) }
@@ -165,7 +167,6 @@ class MainActivity : Activity() {
         val game=games().firstOrNull { it.getString("id")==selectedGame }
         if(game==null) { content.addView(text("Your arcade. Anywhere.",24,accent)); content.addView(text("Select a game to see compatibility, game files and settings.",16,ink)); return }
         if(settingsTab!=null) { loadSettings(game); return }
-        content.addView(button("‹ Library",Appearance.control,ink).apply { setOnClickListener { selectedGame=null; buildPage() } })
         content.addView(text(game.getString("title"),26,ink).apply { setTypeface(null,Typeface.BOLD); setPadding(0,dp(20),0,dp(8)) })
         content.addView(text(game.getString("status"),14,accent))
         content.addView(text(if(!game.getBoolean("android"))"This title has no Android execution backend." else if(game.getBoolean("verified"))"Verified on Android" else "Experimental · Android compatibility varies by build",13,muted))
@@ -384,6 +385,7 @@ class MainActivity : Activity() {
         dialog.show()
     }
     private fun chooseImport() {
+        if(busy)return
         val games=games().filter { it.getBoolean("android") }
         AlertDialog.Builder(this).setTitle("Which game are you importing?").setItems(games.map { it.getString("title") }.toTypedArray()) { _,which -> pickSource(games[which].getString("id")) }.show()
     }
@@ -511,11 +513,11 @@ class MainActivity : Activity() {
     }
     private fun task(message:String,work:()->Unit) {
         if(busy)return
-        busy=true; importButton.isEnabled=false; progress.visibility=View.VISIBLE; progress.isIndeterminate=true; status.text=message
+        busy=true; importMenuItem?.isEnabled=false; progress.visibility=View.VISIBLE; progress.isIndeterminate=true; status.text=message
         worker.execute {
             var failure:String?=null
             try { work() } catch(e:Exception) { android.util.Log.e("BananaRuntime",message,e); failure=e.message?:e.toString() }
-            handler.post { if(!isDestroyed) { busy=false; progress.visibility=View.GONE; importButton.isEnabled=true; failure?.let { alert(it) }; refresh() } }
+            handler.post { if(!isDestroyed) { busy=false; progress.visibility=View.GONE; importMenuItem?.isEnabled=true; failure?.let { alert(it) }; refresh() } }
         }
     }
     private fun showLog() {

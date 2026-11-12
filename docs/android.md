@@ -17,7 +17,9 @@ The native UI follows desktop’s My library / Global library navigation and all
 color themes, using a scrolling phone layout and a library/detail split on wide
 screens. Collection membership and theme survive restarts. Removing a game from
 My library preserves its imported files and settings. Older imports are added to
-the collection on first use of the new UI.
+the collection on first use of the new UI. The top-right hamburger menu contains
+My library, Global library and Import game files, leaving the main area for games
+and settings. Android Back also returns from game details to the library.
 
 Per-game Game files, Controls, Graphics and Audio pages use the registry’s
 capabilities and the shared validated `settings.cfg` / `controls.cfg` files.
