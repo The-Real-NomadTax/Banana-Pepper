@@ -32,6 +32,30 @@ int main(void) {
             if (p[n] != (unsigned char)(i + 1)) return 3;
         free(p);
     }
+    /* Fragment and resize blocks by non-rounded lengths, as native compiler
+     * vectors do. Every live byte must survive realloc and allocations must
+     * retain malloc's fundamental alignment. */
+    void *slots[64] = {0};
+    size_t lens[64] = {0};
+    uint32_t random = 0x9e3779b9;
+    for (size_t step = 0; step < 30000; ++step) {
+        random ^= random << 13; random ^= random >> 17; random ^= random << 5;
+        size_t index = random % 64;
+        unsigned char pattern = (unsigned char)(index + 17);
+        unsigned char *old = slots[index];
+        for (size_t n = 0; n < lens[index]; ++n)
+            if (old[n] != pattern) { fprintf(stderr, "corrupt slot %zu step %zu byte %zu\n", index, step, n); return 4; }
+        size_t length = 129 + ((random >> 8) % 16384);
+        unsigned char *next = realloc(old, length);
+        if (!next) return 5;
+        if ((uintptr_t)next % 16) { fprintf(stderr, "unaligned realloc %p step %zu\n", next, step); return 6; }
+        for (size_t n = 0; n < (lens[index] < length ? lens[index] : length); ++n)
+            if (next[n] != pattern) return 7;
+        memset(next, pattern, length);
+        slots[index] = next; lens[index] = length;
+        if ((random & 7) == 0) { free(next); slots[index] = NULL; lens[index] = 0; }
+    }
+    for (size_t i = 0; i < 64; ++i) free(slots[i]);
     puts("BOX32_ALIGNED_ALLOCATOR_OK");
     return 0;
 }

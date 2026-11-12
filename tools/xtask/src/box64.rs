@@ -19,6 +19,7 @@ const PATCHES: &[&str] = &[
     "box64-android-guest-exec.patch",
     "box32-pthread-attribute-width.patch",
     "box32-aligned-allocator.patch",
+    "box32-realloc-alignment.patch",
 ];
 /// What the link step needs: C runtime objects, libc, libgcc and headers.
 const SYSROOT: &[&str] = &[

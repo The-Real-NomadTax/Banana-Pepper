@@ -197,6 +197,17 @@ already aligned block needs no prefix, and any prefix must fit a complete header
 The game-free probe built by `cargo xtask android allocator-probe` crashes the
 original Box64 and prints `BOX32_ALIGNED_ALLOCATOR_OK` with the fixed build.
 
+A second allocator correction, `box32-realloc-alignment.patch`, restores size
+rounding before in-place realloc growth and rounds list allocation sizes to the
+16-byte alignment required by their headers. Unrounded growth could leave a new
+free-list header and subsequent returned pointers at arbitrary byte offsets.
+The allocator probe now checks 30,000 deterministic resizes, preserved data and
+16-byte pointer alignment. On AYN Thor, the previous runtime returned an
+unaligned pointer at step 636; the corrected runtime completed the probe. The
+native Linux reference also passes. This proves the allocation defect separately
+from any title and does not alone certify gameplay or identify every prior
+LLVM/Mesa crash.
+
 Sessions bind the APK’s current `opt/box64` over `/usr/local/bin/box64`, so a tool
 update cannot accidentally execute the older rootfs copy. The installer’s tool
 stamp includes the tracer binary as well as the tools directory.

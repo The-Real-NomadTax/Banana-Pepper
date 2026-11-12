@@ -141,3 +141,24 @@ Diagnostic run: d7d924ded471434f. The untracked host copy of game.log is
 Box64's runtime rc file was restored byte-for-byte after capture. No game files
 or bindings were changed. Testing stopped at the user's request before device
 disconnection; no crash fix was made in this follow-up.
+
+### Thor realloc alignment correction (2026-11-12)
+
+A game-free allocation stress test reproduced a separate Box32 defect: unrounded
+realloc growth can misalign later block headers and payloads. The Android Box64
+patch list now rounds growth and list allocations to 16 bytes. The old runtime
+failed the probe's alignment check at step 636; the corrected runtime completed
+30,000 resizes with data preservation. This is generic allocator code, with no
+new title patch.
+
+The APK update's runtime hash matched the tested build. Session
+`678c926263e11e8f` reached rendered 3D attract screens and accepted repeated
+physical-controller shots and switches while observed, without another fault.
+That is stronger evidence than the allocator probe alone, but full scored hunts,
+saves and long sessions remain unverified and not every earlier exit is proven
+to have this cause.
+
+The user then spammed shoot, reload and aim input during freezes and confirmed
+the game continued afterward without crashing. Temporary probe executables were
+removed from app storage and the original Box64 rc file restored byte-for-byte.
+The corrected packaged Box64 remains installed.
