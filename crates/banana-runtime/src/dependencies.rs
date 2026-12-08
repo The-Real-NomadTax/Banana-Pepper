@@ -7,6 +7,9 @@ use std::{
     process::Command,
 };
 
+#[cfg(target_os = "linux")]
+pub mod linux;
+
 pub fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
@@ -147,8 +150,49 @@ pub fn legacy_directory(project: &Path) -> PathBuf {
     project.join("dependencies/legacy32")
 }
 pub fn setup_legacy(project: &Path) -> Result<(), String> {
+    with_legacy_cache(project, |cache, libraries| {
+        setup_theora(cache, libraries)?;
+        setup_physx(cache, libraries)
+    })
+}
+
+fn with_legacy_cache(
+    project: &Path,
+    stage: impl FnOnce(&Path, &Path) -> Result<(), String>,
+) -> Result<(), String> {
     let cache = project.join("dependencies/legacy32-packages");
-    fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
+    let _lock = lock_cache(&cache)?;
+    stage(&cache, &legacy_directory(project))
+}
+
+fn lock_cache(cache: &Path) -> Result<fs::File, String> {
+    fs::create_dir_all(cache).map_err(|e| e.to_string())?;
+    let lock = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(cache.join("setup.lock"))
+        .map_err(|e| e.to_string())?;
+    lock.lock().map_err(|e| e.to_string())?;
+    Ok(lock)
+}
+
+const THEORA: &str = "libtheora.so.0";
+const PHYSX: [&str; 3] = ["libPhysXLoader.so.1", "libPhysXCore.so.1", "libNxCooking.so.1"];
+
+fn has_elf32(path: &Path) -> bool {
+    use std::io::Read;
+    let mut header = [0; 5];
+    fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut header))
+        .is_ok()
+        && header == *b"\x7fELF\x01"
+}
+
+fn setup_physx(cache: &Path, libraries: &Path) -> Result<(), String> {
+    if PHYSX.iter().all(|name| has_elf32(&libraries.join(name))) {
+        return Ok(());
+    }
     let physx = cache.join("physx.tar.gz");
     download(
         "https://developer.download.nvidia.com/PhysX/2.8.1/PhysX_2.8.1_SDK_CoreLinux_deb.tar.gz",
@@ -156,14 +200,6 @@ pub fn setup_legacy(project: &Path) -> Result<(), String> {
         &physx,
         512 * 1024 * 1024,
     )?;
-    let theora = cache.join("theora.pkg.tar.zst");
-    download(
-        "https://archive.archlinux.org/packages/l/lib32-libtheora/lib32-libtheora-1.1.1-13-x86_64.pkg.tar.zst",
-        "966f9063faee25ca02f8f7c92989c9f371eea8d526cea9923326f782778248e5",
-        &theora,
-        32 * 1024 * 1024,
-    )?;
-    let libraries = legacy_directory(project);
     for package in [
         "libphysx-2.8.1_4_i386.deb",
         "libphysx-common_2.8.1-4_i386.deb",
@@ -182,13 +218,7 @@ pub fn setup_legacy(project: &Path) -> Result<(), String> {
                 .file_name()
                 .unwrap_or_default()
                 .to_string_lossy();
-            if [
-                "libPhysXLoader.so.1",
-                "libPhysXCore.so.1",
-                "libNxCooking.so.1",
-            ]
-            .contains(&name.as_ref())
-            {
+            if PHYSX.contains(&name.as_ref()) {
                 write_library(
                     &libraries.join(name.as_ref()),
                     &extract_member(&tar, entry)?,
@@ -197,6 +227,23 @@ pub fn setup_legacy(project: &Path) -> Result<(), String> {
             }
         }
     }
+    if !PHYSX.iter().all(|name| has_elf32(&libraries.join(name))) {
+        return Err("PhysX archive is missing a required library".into());
+    }
+    Ok(())
+}
+
+fn setup_theora(cache: &Path, libraries: &Path) -> Result<(), String> {
+    if has_elf32(&libraries.join(THEORA)) {
+        return Ok(());
+    }
+    let theora = cache.join("theora.pkg.tar.zst");
+    download(
+        "https://archive.archlinux.org/packages/l/lib32-libtheora/lib32-libtheora-1.1.1-13-x86_64.pkg.tar.zst",
+        "966f9063faee25ca02f8f7c92989c9f371eea8d526cea9923326f782778248e5",
+        &theora,
+        32 * 1024 * 1024,
+    )?;
     let listing = checked(Command::new("tar").arg("-tf").arg(tar_path(&theora)?))?;
     let text = String::from_utf8_lossy(&listing.stdout);
     let mut found = false;
@@ -223,7 +270,7 @@ pub fn setup_legacy(project: &Path) -> Result<(), String> {
             &extract_member(&theora, member)?,
             32,
         )?;
-        found |= soname == "libtheora.so.0";
+        found |= soname == THEORA;
     }
     if !found {
         return Err("Theora archive is missing its versioned library".into());

@@ -209,6 +209,14 @@ pub fn prepare_view(
     {
         let directory = context.dependencies.join(&dep.id);
         if !directory.is_dir() {
+            #[cfg(target_os = "linux")]
+            if dep.id == "legacy32" {
+                return Err(format!(
+                    "Missing dependency {} in {}. In the desktop app, open Tools → Linux downloads.",
+                    dep.id,
+                    directory.display()
+                ));
+            }
             return Err(format!(
                 "Missing dependency {} in {}",
                 dep.id,

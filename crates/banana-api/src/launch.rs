@@ -254,6 +254,10 @@ impl std::fmt::Display for CapabilityError {
     }
 }
 impl std::error::Error for CapabilityError {}
+
+/// User dependency directory containing optional native Linux x86 libraries.
+pub const LINUX_X86_LIBRARIES: &str = "linux-x86-libs";
+
 pub struct PreparedSession {
     pub devices: Vec<PathBuf>,
     pub plan: LaunchPlan,

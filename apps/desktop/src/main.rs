@@ -3,6 +3,8 @@
 mod appearance;
 mod capture;
 mod library_preferences;
+#[cfg(target_os = "linux")]
+mod linux_downloads;
 mod zar_compressor;
 
 use banana_core::GameReport;
@@ -203,6 +205,8 @@ fn run_app() -> Result<(), Box<dyn std::error::Error>> {
 
 struct ArcadeApp {
     zar: zar_compressor::ZarCompressor,
+    #[cfg(target_os = "linux")]
+    downloads: linux_downloads::LinuxDownloads,
     logo: Option<egui::TextureHandle>,
     root: String,
     session_open: bool,
@@ -1625,6 +1629,8 @@ impl Default for ArcadeApp {
             root: folders.root.clone(),
             logo: None,
             zar: Default::default(),
+            #[cfg(target_os = "linux")]
+            downloads: Default::default(),
             session_open: false,
             session_failed: false,
             folder_drafts: folders.games.clone(),
@@ -1876,6 +1882,11 @@ impl eframe::App for ArcadeApp {
                     ui.menu_button("Tools", |ui| {
                         if ui.button("ZAR compressor…").clicked() {
                             self.zar.open();
+                            ui.close();
+                        }
+                        #[cfg(target_os = "linux")]
+                        if ui.button("Linux downloads…").clicked() {
+                            self.downloads.open();
                             ui.close();
                         }
                     });
@@ -2188,5 +2199,7 @@ impl eframe::App for ArcadeApp {
         }
         settings_window(&ctx, self, frame);
         self.zar.show(&ctx);
+        #[cfg(target_os = "linux")]
+        self.downloads.show(&ctx);
     }
 }

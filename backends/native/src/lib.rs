@@ -120,6 +120,29 @@ fn launch_unix(
         for (k, v) in &s.plan.env {
             box_.env(k, v);
         }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if s.plan.binary.bits == 32 {
+            let libraries = s.dependencies.join(banana_api::LINUX_X86_LIBRARIES);
+            if libraries.is_dir() {
+                let guest = "/opt/banana-pepper/lib32";
+                box_.bind(&libraries, guest, true);
+                let mut search: Vec<_> = s
+                    .plan
+                    .env
+                    .get("LD_LIBRARY_PATH")
+                    .map(|value| value.split(':').filter(|path| !path.is_empty()).collect())
+                    .unwrap_or_default();
+                if !search.contains(&"/usr/lib32") {
+                    search.push("/usr/lib32");
+                }
+                search.extend([
+                    "/usr/lib32/pulseaudio",
+                    guest,
+                    "/opt/banana-pepper/lib32/pulseaudio",
+                ]);
+                box_.env("LD_LIBRARY_PATH", search.join(":"));
+            }
+        }
         box_.exec(
             format!("{}/{}", s.plan.guest_root, s.plan.executable),
             &s.plan.args,
