@@ -234,11 +234,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "banana-bifrost"
+version = "0.1.0"
+dependencies = [
+ "banana-api",
+ "banana-content",
+ "banana-vfs",
+ "banana-wire",
+ "bifrost-linux-i386",
+ "bifrost-runtime",
+ "bifrost-vfs",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "banana-big-buck-guest"
 version = "0.1.0"
 dependencies = [
+ "banana-bifrost",
  "banana-input",
- "banana-water",
  "libc",
  "png",
  "windows-sys 0.61.2",
@@ -248,8 +262,8 @@ dependencies = [
 name = "banana-big-buck-world-guest"
 version = "0.1.0"
 dependencies = [
+ "banana-bifrost",
  "banana-input",
- "banana-water",
  "libc",
  "png",
  "windows-sys 0.61.2",
@@ -261,6 +275,7 @@ version = "0.1.0"
 dependencies = [
  "banana-android",
  "banana-api",
+ "banana-bifrost",
  "banana-content",
  "banana-core",
  "banana-game-aliens-armageddon",
@@ -276,7 +291,6 @@ dependencies = [
  "banana-native",
  "banana-runtime",
  "banana-settings",
- "banana-water",
  "banana-wine",
 ]
 
@@ -585,22 +599,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "banana-water"
-version = "0.1.0"
-dependencies = [
- "banana-api",
- "banana-content",
- "banana-vfs",
- "banana-wire",
- "goblin 0.10.7",
- "iced-x86",
- "image",
- "serde",
- "serde_json",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "banana-wine"
 version = "0.1.0"
 dependencies = [
@@ -633,6 +631,126 @@ checksum = "ba62675e8242a4c4e806d12f11d136e626e6c8361d6b829310732241652a178a"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "bifrost-core"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
+
+[[package]]
+name = "bifrost-decoder-x86"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
+dependencies = [
+ "bifrost-core",
+ "iced-x86",
+]
+
+[[package]]
+name = "bifrost-executor"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
+dependencies = [
+ "bifrost-core",
+]
+
+[[package]]
+name = "bifrost-interpreter"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
+dependencies = [
+ "bifrost-core",
+ "bifrost-executor",
+ "bifrost-ir",
+]
+
+[[package]]
+name = "bifrost-ir"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
+dependencies = [
+ "bifrost-core",
+]
+
+[[package]]
+name = "bifrost-lifter-x86"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
+dependencies = [
+ "bifrost-core",
+ "bifrost-decoder-x86",
+ "bifrost-ir",
+]
+
+[[package]]
+name = "bifrost-linux-i386"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
+dependencies = [
+ "bifrost-vfs",
+ "goblin 0.10.7",
+ "image",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "bifrost-loader"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
+dependencies = [
+ "bifrost-core",
+ "bifrost-memory",
+]
+
+[[package]]
+name = "bifrost-loader-elf"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
+dependencies = [
+ "bifrost-core",
+ "bifrost-loader",
+ "bifrost-memory",
+ "goblin 0.10.7",
+]
+
+[[package]]
+name = "bifrost-memory"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
+dependencies = [
+ "bifrost-core",
+]
+
+[[package]]
+name = "bifrost-os-linux"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
+dependencies = [
+ "bifrost-core",
+ "bifrost-vfs",
+]
+
+[[package]]
+name = "bifrost-runtime"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
+dependencies = [
+ "bifrost-core",
+ "bifrost-decoder-x86",
+ "bifrost-executor",
+ "bifrost-interpreter",
+ "bifrost-ir",
+ "bifrost-lifter-x86",
+ "bifrost-loader",
+ "bifrost-loader-elf",
+ "bifrost-memory",
+ "bifrost-os-linux",
+]
+
+[[package]]
+name = "bifrost-vfs"
+version = "0.1.0"
+source = "git+https://github.com/Aspenini/Bifrost.git?rev=d6d0239d20abd8904fbb17e57956d897b1e190ea#d6d0239d20abd8904fbb17e57956d897b1e190ea"
 
 [[package]]
 name = "bit-set"

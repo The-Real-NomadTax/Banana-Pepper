@@ -23,7 +23,7 @@ banana-android.workspace = true
 [target.'cfg(not(target_os = "android"))'.dependencies]
 banana-native.workspace = true
 banana-wine.workspace = true
-banana-water.workspace = true
+banana-bifrost.workspace = true
 banana-game-minecraft-dungeons = { path = "../../game-compat/minecraft-dungeons" }
 banana-game-skylanders-cloud-patrol = { path = "../../game-compat/skylanders-cloud-patrol" }
 

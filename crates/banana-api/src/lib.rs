@@ -93,7 +93,7 @@ pub enum BackendKind {
     Native,
     /// Windows executables through Wine.
     Wine,
-    /// Linux executables translated to Windows by Water.
+    /// Linux executables on Windows through Bifröst. The variant name preserves existing plans.
     Water,
 }
 

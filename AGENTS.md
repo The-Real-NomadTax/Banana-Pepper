@@ -11,8 +11,8 @@ Banana Pepper runs user-supplied PC arcade cabinet builds on Windows, Linux and 
 - **Everything title-specific lives in `game-compat/<game>/`:** offsets, hashes, transforms, controls, settings, adapters, docs and probes. Shared crates, backends, the orchestrator and frontends never name a game. The only exception is the registry in `crates/banana-compat`.
 - **Write each patch once, for the game's own OS.**
   - **Windows games:** `hook/` DLLs run natively on Windows and unchanged under Wine on Linux and Android.
-  - **Linux games:** the `guest/` crate is preloaded on Linux and Android, and the same crate is built as Water's optional preload adapter on Windows. Override the same library functions on both, and keep only device reading per platform (see `game-compat/big-buck-hunter/guest/src/{jamma,glut,linux,water}.rs`). Per-frame controller work goes through `banana_input::session::Players`.
-- **Water grows like Wine:** add missing Linux functions or libraries to Water as generic builtins, never as title code (see `backends/water/README.md`).
+  - **Linux games:** the `guest/` crate is preloaded on Linux and Android, and the same crate is built as Bifröst's optional ELF32 preload adapter on Windows. Override the same library functions on both, and keep only device reading per platform (see `game-compat/big-buck-hunter/guest/src/{jamma,glut,linux,water}.rs`). Per-frame controller work goes through `banana_input::session::Players`.
+- **Bifröst owns shared compatibility:** add missing Linux functions or libraries to Bifröst as generic builtins, never as title code (see `backends/bifrost/README.md`).
 - **Plans reference artifacts by `name`, never by path.** Declare each artifact in its crate's `Cargo.toml` under `[[package.metadata.banana.artifacts]]` (`name, kind, target, hosts, destination`). A name must equal the library/binary filename and be unique per host.
 - **No interpreted launchers or build scripts.** No Python or shell launch or build scripts. Repository tooling (packaging, the Android runtime image, Box64, the APK, fixtures) is Rust in `tools/xtask` (`cargo xtask …`). Title-specific dev probes go in `game-compat/<game>/tools/`. Neither is ever shipped.
 - **Unsupported means an error.** Unsupported combinations fail with a clear session error, never a silent fallback.
@@ -30,7 +30,7 @@ Banana Pepper runs user-supplied PC arcade cabinet builds on Windows, Linux and 
 | `crates/banana-compat` | The only place listing games and backends |
 | `backends/native` | Windows PE (staging, PE import injection), Linux `banana-sandbox` |
 | `backends/wine` | Wine prefix in a held session namespace |
-| `backends/water` | Linux-on-Windows runtime, like Wine in reverse: `water-x86` (ELF32 dynamic linker plus builtin libc/GLUT/GL/OSS) and `water-x64` (static ELF64); optional preload adapters (`AdapterV2`) |
+| `backends/bifrost` | Linux on Windows through `bifrost-linux-x64` (static ELF64) and `bifrost-linux-x86` (ELF32 dynamic linker plus builtin libc/GLUT/GL/OSS and optional `AdapterV2` preload adapters) |
 | `backends/android` | Box64 / Wine plumbing, display/audio bridges (`bridge.rs`); `tracer/`: `banana-tracer`, the guest root, view client and seccomp filter (see its README) |
 | `guest/view-shim` | `banana_view.dll`: hooks Win32 file APIs to read the served view |
 | `guest/linux-shim`, `guest/win32` | Reusable in-guest services, included by game crates via `#[path]` |
@@ -38,7 +38,7 @@ Banana Pepper runs user-supplied PC arcade cabinet builds on Windows, Linux and 
 | `apps/android` | Kotlin UI over `crates/banana-ffi` |
 | `tools/xtask` | `cargo xtask`: builds declared artifacts into `target/dist/…` plus `artifacts.json`; the Android rootfs (from Debian packages), Box64, Wine/Kotlin/x64 inputs and the APK (with banana-tracer); fixtures |
 
-Game crate layout: `src/` (metadata in `lib.rs`, `plan.rs`, `prepare.rs`, `settings.rs`, `controls.rs`, `android.rs`), `guest/` (Linux preload / Water adapter), `hook/` (Windows DLL), `io/`, `tests/defaults.rs`, `docs/`, `tools/`.
+Game crate layout: `src/` (metadata in `lib.rs`, `plan.rs`, `prepare.rs`, `settings.rs`, `controls.rs`, `android.rs`), `guest/` (Linux preload / ELF32 adapter), `hook/` (Windows DLL), `io/`, `tests/defaults.rs`, `docs/`, `tools/`.
 
 **Adding a game:** create `game-compat/<game>/` (the workspace globs pick it up). Implement `GameCompat` and a plan function returning `LaunchPlan`. Add the crate to `crates/banana-compat` (both `Cargo.toml` and `games()`).
 
@@ -50,11 +50,11 @@ just run                                     # = cargo xtask run: build, then la
 cargo xtask android all                      # Android inputs this host can build, then apps/android/build/BananaPepper.apk
 cargo xtask android <step>                   # kotlin | wine | x64-libs | box64 | rootfs | resources | apk
 cargo test --workspace --locked              # the full suite (Windows and 64-bit Linux)
-cargo build --release --locked -p <crate> --target i686-pc-windows-msvc    # hooks / Water adapters
+cargo build --release --locked -p <crate> --target i686-pc-windows-msvc    # hooks / ELF32 preload adapters
 # 64-bit hooks off Windows: CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="-C panic=abort -C target-feature=+crt-static"
 cargo build --release --locked -p <crate> --target i686-unknown-linux-gnu  # Linux guest libraries (build on Linux/WSL)
 cargo test -p banana-native --test namespace # Linux: real FUSE + namespace end-to-end
-cargo test -p banana-water --test elf32      # Windows: a real ELF32 program through Water's linker
+cargo test -p banana-bifrost --test elf32      # Windows: an ELF32 program through Bifröst's linker
 cargo test -p banana-android --test bridge   # Linux with Xvfb: frame/input/audio bridges
 ```
 
@@ -62,7 +62,7 @@ Real-game check: run `target/dist/<pkg>/arcade-desktop --action <game> probe "<s
 
 Debugging:
 - `BANANA_VIEW_TRACE=1|2|3` traces the Windows shim's file traffic into `game.log`.
-- `ARCADE_NATIVE_TRACE=1` traces Water's import calls.
+- `ARCADE_NATIVE_TRACE=1` traces the i386 worker's import calls.
 
 ## Gotchas
 
@@ -81,6 +81,6 @@ Debugging:
 
 - Work on `main`, the only branch. Commit with focused messages, and push only when asked.
 - Keep changes minimal and in the owning crate. Delete dead paths rather than leaving compatibility shims.
-- Docs to keep in sync: `README.md`, `docs/{architecture,workspace,verification,android}.md`, `backends/water/README.md`, `game-compat/<game>/docs/`.
+- Docs to keep in sync: `README.md`, `docs/{architecture,workspace,verification,android}.md`, `backends/bifrost/README.md`, `game-compat/<game>/docs/`.
 - Passing tests don't prove a game works. Gameplay, graphics, audio and saves must be checked per title, build and backend, so state what was and was not verified.
 - Never commit or ship game content, captures, `runtime/`, `target/` or local settings.

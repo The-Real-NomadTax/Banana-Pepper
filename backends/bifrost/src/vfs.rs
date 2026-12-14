@@ -1,7 +1,8 @@
 //! Guest file access. The session host serves the composed view (source,
-//! generated files and overlay) over a private pipe; Water translates guest
+//! generated files and overlay) over a private pipe; the backend resolves guest
 //! paths and keeps POSIX file positions on this side.
 use banana_wire::{self as wire, Client, Meta};
+use bifrost_vfs::OpenOptions;
 use std::{
     io::{self, SeekFrom},
     sync::OnceLock,
@@ -27,7 +28,7 @@ pub fn connect(spec: &str) -> Result<(), String> {
     #[cfg(not(windows))]
     let client: io::Result<Client> = {
         let _ = (read, write);
-        Err(io::Error::other("Water view pipes are Windows-only"))
+        Err(io::Error::other("These view pipes are Windows-only"))
     };
     VIEW.set(client.map_err(|e| format!("Cannot reach the session view: {e}"))?)
         .map_err(|_| "Session view already connected".into())
@@ -78,57 +79,6 @@ pub fn resolve(name: &str) -> io::Result<String> {
     Ok(name)
 }
 
-/// POSIX-style open options.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Options {
-    pub read: bool,
-    pub write: bool,
-    pub create: bool,
-    pub truncate: bool,
-    pub exclusive: bool,
-    pub append: bool,
-}
-impl Options {
-    /// From Linux `open` flags (O_ACCMODE, CREAT, EXCL, TRUNC, APPEND).
-    pub fn linux(flags: u64) -> Self {
-        Self {
-            read: flags & 3 != 1,
-            write: flags & 3 != 0,
-            create: flags & 0x40 != 0,
-            exclusive: flags & 0x80 != 0,
-            truncate: flags & 0x200 != 0,
-            append: flags & 0x400 != 0,
-        }
-    }
-    /// From a C `fopen` mode string.
-    pub fn stdio(mode: &str) -> Option<Self> {
-        let plus = mode.contains('+');
-        Some(match mode.chars().next()? {
-            'r' => Self {
-                read: true,
-                write: plus,
-                ..Self::default()
-            },
-            'w' => Self {
-                read: plus,
-                write: true,
-                create: true,
-                truncate: true,
-                exclusive: mode.contains('x'),
-                ..Self::default()
-            },
-            'a' => Self {
-                read: plus,
-                write: true,
-                create: true,
-                append: true,
-                ..Self::default()
-            },
-            _ => return None,
-        })
-    }
-}
-
 /// An open view file with a POSIX file position.
 pub struct File {
     handle: u64,
@@ -138,13 +88,13 @@ pub struct File {
     writable: bool,
 }
 impl File {
-    pub fn open(name: &str, o: Options) -> io::Result<Self> {
+    pub fn open(name: &str, o: OpenOptions) -> io::Result<Self> {
         let path = resolve(name)?;
         let mut flags = 0;
-        if o.read || !o.write {
+        if o.access.readable() {
             flags |= wire::open::READ;
         }
-        if o.write || o.append {
+        if o.access.writable() || o.append {
             flags |= wire::open::WRITE;
         }
         if o.create {
@@ -171,23 +121,29 @@ impl File {
         })
     }
     pub fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
-        if !self.readable {
-            return Err(io::Error::new(io::ErrorKind::Other, wire::Errno(wire::errno::EBADF)));
-        }
-        let n = view()?.read(self.handle, self.position, b)?;
+        let n = self.read_at(self.position, b)?;
         self.position += n as u64;
         Ok(n)
     }
-    pub fn write(&mut self, b: &[u8]) -> io::Result<usize> {
-        if !self.writable {
+    fn read_at(&self, offset: u64, b: &mut [u8]) -> io::Result<usize> {
+        if !self.readable {
             return Err(io::Error::new(io::ErrorKind::Other, wire::Errno(wire::errno::EBADF)));
         }
+        view()?.read(self.handle, offset, b)
+    }
+    pub fn write(&mut self, b: &[u8]) -> io::Result<usize> {
         if self.append {
             self.position = self.metadata()?.len;
         }
-        let n = view()?.write(self.handle, self.position, b)?;
+        let n = self.write_at(self.position, b)?;
         self.position += n as u64;
         Ok(n)
+    }
+    fn write_at(&self, offset: u64, b: &[u8]) -> io::Result<usize> {
+        if !self.writable {
+            return Err(io::Error::new(io::ErrorKind::Other, wire::Errno(wire::errno::EBADF)));
+        }
+        view()?.write(self.handle, offset, b)
     }
     pub fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         let base = match to {
@@ -217,6 +173,28 @@ impl Drop for File {
         if let Ok(view) = view() {
             let _ = view.close(self.handle);
         }
+    }
+}
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+impl bifrost_runtime::process::OpenFile for File {
+    fn length(&self) -> io::Result<u64> {
+        Ok(self.metadata()?.len)
+    }
+
+    fn read_at(&self, offset: u64, output: &mut [u8]) -> io::Result<usize> {
+        Self::read_at(self, offset, output)
+    }
+
+    fn write_at(&mut self, offset: u64, bytes: &[u8]) -> io::Result<usize> {
+        Self::write_at(self, offset, bytes)
+    }
+
+    fn append(&mut self, bytes: &[u8]) -> io::Result<(u64, usize)> {
+        // Only one writable session can own this view. Bifröst dispatches its guest
+        // threads serially, so the length lookup and write cannot interleave.
+        let offset = self.metadata()?.len;
+        Ok((offset, Self::write_at(self, offset, bytes)?))
     }
 }
 

@@ -10,19 +10,20 @@ Original content stays read-only. Executable reconstruction and compatibility pa
 
 ## Build and run
 
-Install Rust, just, and the platform build tools, then run `just build` (`cargo xtask dist`). The build reads artifact declarations from each crate and creates `target/dist/banana-pepper-<os>-<arch>/`. `just run` starts that package. All build tooling is Rust in `tools/xtask`: `cargo xtask android all` builds the Android runtime and APK (see [Android](docs/android.md)).
+Install Rust, just, and the platform build tools. Cargo fetches the pinned Bifröst revision directly from GitHub. Run `just build` (`cargo xtask dist`) to build the declared artifacts into `target/dist/banana-pepper-<os>-<arch>/`. `just run` starts that package. `cargo xtask android all` builds the Android runtime and APK (see [Android](docs/android.md)).
 
-Windows needs nothing installed: Water and native Windows titles are served the game view directly over private pipes, with no OS mount (see [architecture](docs/architecture.md)). Linux needs `/dev/fuse`, unprivileged user namespaces and a desktop display; Windows games additionally require Wine. No fusermount or Bubblewrap: the package's own `banana-sandbox` helper mounts the served view inside each session's namespace. Missing components produce a session error. There is no extraction fallback.
+Windows needs no runtime installation. Bifröst and native Windows titles receive the game view directly over private pipes (see [architecture](docs/architecture.md)). Linux needs `/dev/fuse`, unprivileged user namespaces and a desktop display; Windows games additionally require Wine. No fusermount or Bubblewrap: the package's own `banana-sandbox` helper mounts the served view inside each session's namespace. Missing components produce a session error. There is no extraction fallback.
 
 | Host | Guest | Backend |
 | --- | --- | --- |
 | Windows x86-64 | Supported Windows PE builds | Native |
-| Windows x86-64 | Supported Linux ELF builds | Water |
+| Windows x86-64 or ARM64 | Supported static Linux x86-64 ELF builds | Bifröst |
+| Windows x86-64 | Supported Linux ELF32 builds | Bifröst's native i386 adapter |
 | Linux x86-64 | Supported Linux ELF builds | Native (session sandbox) |
 | Linux x86-64 | Supported Windows PE builds | Wine |
 | Android ARM64 (unrooted) | Experimental Linux / Windows plans | Box64 / Wine with the shared virtual filesystem |
 
-Water runs Linux programs on Windows the way Wine runs Windows programs on Linux: its own dynamic linker plus builtin Linux libraries. It grows incrementally, and anything a program needs that Water lacks is reported by name (see [Water](backends/water/README.md)). The mounted architecture still requires gameplay validation for each title/build/backend combination.
+Bifröst provides CPU execution and Linux system calls for the static ELF64 profile. Bifröst's native i386 adapter supplies the dynamic linker and builtin Linux libraries for existing ELF32 titles on Windows. Each title still needs gameplay validation for its build and backend. [Linux workers](backends/bifrost/README.md)
 
 Wangan Midnight Maximum Tune 6R (64-bit, Wine on Linux) is in bring-up: it boots against an emulated auth service, Wangan terminal and game server and plays guest races; see its [startup notes](game-compat/wangan-midnight-6r/docs/startup.md).
 
@@ -42,10 +43,10 @@ Use `arcade-desktop --runtime-info` to inspect storage paths, `--entries` to lis
 
 Game metadata, fingerprints, patches, layouts, cabinet protocols and action validation live under `game-compat/`. Backends provide execution mechanisms. Frontends and the session orchestrator use the registry and shared API.
 
-Water workers are generic x86/x64 executables. Title adapters are DLL/SO libraries declared by their owning crates. The distribution contains compiled components, defaults, documentation and dependency notices.
+The Bifröst workers are generic executables. Title adapters are DLL/SO libraries declared by their owning crates. The distribution contains compiled components, defaults, documentation and dependency notices.
 
 `arcade-desktop --action GAME ACTION SOURCE [JSON]` starts a registered operation. `--session-action ENTRY ACTION JSON` sends a structured action to an existing session. Session actions are declared and validated by the compatibility module; Minecraft card scans use `scan-card` with `player` and `code` fields.
 
-See [architecture](docs/architecture.md), [workspace boundaries](docs/workspace.md), [verification](docs/verification.md), and [Water](backends/water/README.md). Android uses a native Kotlin UI over the same Rust preparation and session API; its unprivileged namespace adapter remains experimental. See [Android](docs/android.md).
+See [architecture](docs/architecture.md), [workspace boundaries](docs/workspace.md), [verification](docs/verification.md), and [Linux workers](backends/bifrost/README.md). Android uses a native Kotlin UI over the same Rust preparation and session API; its unprivileged namespace adapter remains experimental. See [Android](docs/android.md).
 
 Use `arcade-desktop --reset-overlay ENTRY [PATH]` to explicitly reset a file/subtree or, when PATH is omitted, all writes for that entry. Active sessions must close first. Original content and captured records remain intact.

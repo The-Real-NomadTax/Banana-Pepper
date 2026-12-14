@@ -1,11 +1,11 @@
-//! Water frontend: the game's preload adapter for Water (`AdapterV2`). Water
+//! ELF32 frontend: the game's preload adapter for Bifröst (`AdapterV2`). Bifröst
 //! runs the game and supplies GLUT; like the Linux preload, this adapter
 //! only overrides the shared GLUT functions (`glut.rs`) and patches the
 //! JAMMA board in. Controllers are read through XInput and DirectInput,
-//! mice and light guns through Raw Input on Water's window.
+//! mice and light guns through Raw Input on the guest window.
 #![allow(unsafe_op_in_unsafe_fn)]
 use crate::{glut, jamma, pad};
-use banana_water::extension::{ADAPTER_VERSION, AdapterV2, HostServicesV2};
+use banana_bifrost::extension::{ADAPTER_VERSION, AdapterV2, HostServicesV2};
 use std::{
     ffi::{CStr, c_char, c_void},
     sync::OnceLock,
@@ -49,10 +49,10 @@ impl Devices {
 
 static HOST: OnceLock<&'static HostServicesV2> = OnceLock::new();
 fn host() -> &'static HostServicesV2 {
-    HOST.get().expect("Water initialized the adapter")
+    HOST.get().expect("Bifröst initialized the adapter")
 }
 
-/// Water's own implementation of a library function (the real GLUT).
+/// Bifröst's builtin implementation of a library function (the real GLUT).
 pub fn next(name: &CStr) -> usize {
     unsafe { (host().next)(name.as_ptr()) }
 }

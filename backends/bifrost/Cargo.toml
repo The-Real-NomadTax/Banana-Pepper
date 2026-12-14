@@ -1,0 +1,41 @@
+[package]
+name = "banana-bifrost"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bifröst Linux workers and session-view adapters for Banana Pepper"
+
+[dependencies]
+banana-api.workspace = true
+banana-content.workspace = true
+banana-wire.workspace = true
+bifrost-linux-i386 = { git = "https://github.com/Aspenini/Bifrost.git", rev = "d6d0239d20abd8904fbb17e57956d897b1e190ea" }
+bifrost-vfs = { git = "https://github.com/Aspenini/Bifrost.git", rev = "d6d0239d20abd8904fbb17e57956d897b1e190ea" }
+
+[target.'cfg(all(windows, target_pointer_width = "64"))'.dependencies]
+bifrost-runtime = { git = "https://github.com/Aspenini/Bifrost.git", rev = "d6d0239d20abd8904fbb17e57956d897b1e190ea", features = ["linux-elf"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Security_Cryptography"] }
+
+[dev-dependencies]
+banana-vfs.workspace = true
+
+[[bin]]
+name="bifrost-linux-x64"
+path="src/worker.rs"
+[[bin]]
+name="bifrost-linux-x86"
+path="src/worker32.rs"
+
+[[package.metadata.banana.artifacts]]
+name="bifrost-linux-x64"
+kind="bin"
+target=""
+hosts=["windows"]
+destination="helpers/bifrost-linux-x64.exe"
+
+[[package.metadata.banana.artifacts]]
+name="bifrost-linux-x86"
+kind="bin"
+target="i686-pc-windows-msvc"
+hosts=["windows"]
+destination="helpers/bifrost-linux-x86.exe"

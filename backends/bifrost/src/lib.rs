@@ -1,49 +1,46 @@
-//! Water Adapts The ELF Runtime: runs Linux programs on Windows, as Wine runs
-//! Windows programs on Linux. Guest code runs directly in a dedicated worker
-//! process; Water supplies the Linux libraries and system calls it uses.
+//! Runs supported Linux programs in a dedicated worker on Windows.
 //!
-//! - `water-x86`: ELF32 programs, their imports bound to Water's own Win32
-//!   implementations of the Linux libraries (C library, files, GLUT/OpenGL,
-//!   OSS audio). An optional preload adapter ([`extension`]) may override
-//!   any import, like `LD_PRELOAD`.
-//! - `water-x64`: static ELF64 programs with their system calls trapped.
+//! - `bifrost-linux-x86`: ELF32 programs through Bifröst's 32-bit Windows host adapter,
+//!   with its Linux dynamic linker, builtins, and optional preload adapter ([`extension`]).
+//! - `bifrost-linux-x64`: static x86-64 ELF programs interpreted by Bifröst.
 //!
 //! Each missing capability is reported, never silently skipped. This is a
 //! compatibility runtime, not a security sandbox for untrusted executables.
 use banana_api::{Availability, BackendKind, ExecutionBackend};
 
-pub mod elf;
-pub mod stack;
 pub mod vfs;
+pub use bifrost_linux_i386::extension;
 
-#[cfg(all(windows, target_arch = "x86_64"))]
-mod windows;
+#[cfg(all(windows, target_arch = "x86"))]
+pub mod native_elf32;
 
-pub fn run_worker(image: &[u8], argv: &[String]) -> Result<(), String> {
-    let plan = elf::Image::parse(image)?;
-    plan.require_native_support()?;
-    #[cfg(all(windows, target_arch = "x86_64"))]
-    return windows::run(image, &plan, argv);
-    #[cfg(not(all(windows, target_arch = "x86_64")))]
+#[cfg(all(windows, target_pointer_width = "64"))]
+mod bifrost;
+
+pub fn run_elf64(image: &[u8], argv: &[String]) -> Result<u32, String> {
+    #[cfg(all(windows, target_pointer_width = "64"))]
+    return bifrost::run(image, argv);
+    #[cfg(not(all(windows, target_pointer_width = "64")))]
     {
-        let _ = argv;
-        Err("Native Linux ABI execution requires Windows x86-64".into())
+        let _ = (image, argv);
+        Err("The Bifröst ELF64 worker requires a 64-bit Windows host".into())
     }
 }
 
-/// Where a plan places Water's optional preload adapter in the view.
+/// Where a plan places the optional ELF32 preload adapter in the view.
+/// The guest path stays stable across releases.
 pub const ADAPTER: &str = ".banana/water-adapter.dll";
 
-/// Water as a registered execution backend.
-pub struct Water;
-pub static BACKEND: Water = Water;
+/// Bifröst workers as a registered execution backend.
+pub struct Bifrost;
+pub static BACKEND: Bifrost = Bifrost;
 
-impl ExecutionBackend for Water {
+impl ExecutionBackend for Bifrost {
     fn kind(&self) -> BackendKind {
         BackendKind::Water
     }
     fn name(&self) -> &'static str {
-        "Water (Linux to Windows)"
+        "Bifröst (Linux to Windows)"
     }
     fn formats(&self) -> &'static [&'static str] {
         &["ELF"]
@@ -69,14 +66,16 @@ impl ExecutionBackend for Water {
             .cloned()
             .collect::<Vec<_>>();
         if p.binary.bits == 64 {
+            #[cfg(not(all(windows, target_pointer_width = "64")))]
+            missing.push("The Bifröst ELF64 worker requires a 64-bit Windows host".into());
+            #[cfg(all(windows, target_pointer_width = "64"))]
             if let Some(bytes) = p.generated.get(&p.executable) {
-                match elf::Image::parse(bytes) {
-                    Ok(image) => missing.extend(image.native_blockers),
-                    Err(e) => missing.push(e),
+                if let Err(error) = bifrost_runtime::process::inspect(bytes) {
+                    missing.push(error.to_string());
                 }
             } else if p.binary.interpreter.is_some() || !p.binary.libraries.is_empty() {
                 missing.push(
-                    "ELF64 dynamic linking, PIE relocation, and TLS are not implemented".into(),
+                    "ELF64 dynamic linking and TLS are not implemented".into(),
                 );
             }
         }
@@ -95,14 +94,14 @@ impl ExecutionBackend for Water {
     ) -> Result<Box<dyn banana_api::SessionHandle>, String> {
         self.check(&s.plan).map_err(|e| e.to_string())?;
         let name = if s.plan.binary.bits == 32 {
-            "water-x86.exe"
+            "bifrost-linux-x86.exe"
         } else {
-            "water-x64.exe"
+            "bifrost-linux-x64.exe"
         };
         let worker = s.resources.join("helpers").join(name);
         if !worker.is_file() {
             return Err(format!(
-                "Missing Water worker {}; rebuild with just build",
+                "Missing Linux worker {}; rebuild with just build",
                 worker.display()
             ));
         }
@@ -119,7 +118,7 @@ impl ExecutionBackend for Water {
             let bytes = s
                 .view
                 .read(ADAPTER, 64 * 1024 * 1024)
-                .map_err(|e| format!("Missing Water adapter: {e}"))?;
+                    .map_err(|e| format!("Missing ELF32 preload adapter: {e}"))?;
             std::fs::write(&adapter, bytes).map_err(|e| e.to_string())?;
             c.arg("--adapter").arg(adapter);
         }
@@ -159,9 +158,5 @@ fn serve_and_spawn(
     _: &mut std::process::Command,
     _: &banana_api::PreparedSession,
 ) -> Result<Box<dyn banana_api::SessionHandle>, String> {
-    Err("Water runs on Windows hosts".into())
+    Err("The Bifröst Linux workers run on Windows hosts".into())
 }
-
-pub mod extension;
-#[cfg(all(windows, target_arch = "x86"))]
-pub mod win32;

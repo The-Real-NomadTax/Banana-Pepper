@@ -2,14 +2,14 @@
 use crate::util::{Result, root, run};
 use std::process::Command;
 
-/// Water's ELF32 dynamic-linker fixtures (`backends/water/tests/elf32`), built
+/// Water's ELF32 dynamic-linker fixtures (`backends/bifrost/tests/elf32`), built
 /// on a Linux host with a 32-bit C toolchain. They are committed so the
 /// Windows test needs no Linux toolchain.
 pub fn water() -> Result<()> {
     if !cfg!(target_os = "linux") {
         return Err("Water's ELF32 fixtures build on a Linux host with gcc -m32".into());
     }
-    let dir = root().join("backends/water/tests/elf32");
+    let dir = root().join("backends/bifrost/tests/elf32");
     std::fs::create_dir_all(dir.join("game/lib")).map_err(|e| e.to_string())?;
     let flags = ["-m32", "-O1", "-fno-stack-protector", "-fcf-protection=none"];
     let gcc = |args: &[&str]| run(Command::new("gcc").current_dir(&dir).args(flags).args(args));

@@ -39,13 +39,13 @@ fn run() -> Result<(), String> {
         .ok_or("--image required")?
         .to_string_lossy()
         .into_owned();
-    banana_water::vfs::connect(
+    banana_bifrost::vfs::connect(
         &options
             .get("--view")
             .ok_or("--view required")?
             .to_string_lossy(),
     )?;
-    let bytes = banana_water::vfs::view()
+    let bytes = banana_bifrost::vfs::view()
         .and_then(|v| v.read_all(&image, 1 << 31))
         .map_err(|e| format!("Cannot read {image}: {e}"))?;
     #[cfg(all(windows, target_arch = "x86"))]
@@ -54,19 +54,26 @@ fn run() -> Result<(), String> {
         let root = std::env::var("BANANA_GUEST_ROOT").unwrap_or_else(|_| "/game".into());
         let mut argv = vec![format!("{}/{image}", root.trim_end_matches('/'))];
         argv.extend(guest);
-        banana_water::win32::launch(&bytes, argv, state, options.get("--adapter").map(|p| p.as_path()))
+        banana_bifrost::native_elf32::run(
+            &bytes,
+            argv,
+            state,
+            options.get("--adapter").map(|p| p.as_path()),
+            root,
+        )
     }
     #[cfg(not(all(windows, target_arch = "x86")))]
     {
         let name = image.rsplit('/').next().unwrap_or(&image).to_owned();
         let mut argv = vec![name];
         argv.extend(guest);
-        banana_water::run_worker(&bytes, &argv)
+        let status = banana_bifrost::run_elf64(&bytes, &argv)?;
+        std::process::exit(status as i32)
     }
 }
 fn main() {
     if let Err(e) = run() {
-        eprintln!("Water: {e}");
+        eprintln!("Linux worker: {e}");
         std::process::exit(125)
     }
 }

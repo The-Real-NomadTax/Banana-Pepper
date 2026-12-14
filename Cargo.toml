@@ -7,7 +7,7 @@ members = [
     "backends/android/tracer",
     "backends/native",
     "backends/wine",
-    "backends/water",
+    "backends/bifrost",
     "guest/linux-shim",
     "guest/view-shim",
     "game-compat/*",
@@ -39,7 +39,7 @@ banana-wire = { path = "crates/banana-wire" }
 banana-android = { path = "backends/android" }
 banana-native = { path = "backends/native" }
 banana-wine = { path = "backends/wine" }
-banana-water = { path = "backends/water" }
+banana-bifrost = { path = "backends/bifrost" }
 # Third party
 eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 goblin = "0.10.7"

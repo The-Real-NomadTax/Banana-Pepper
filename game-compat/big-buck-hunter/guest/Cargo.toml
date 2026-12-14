@@ -13,7 +13,7 @@ png="0.18.1"
 [target.'cfg(target_os = "linux")'.dependencies]
 libc="0.2"
 [target.'cfg(windows)'.dependencies]
-banana-water.workspace=true
+banana-bifrost.workspace=true
 windows-sys={version="0.61.2",features=["Win32_Foundation","Win32_UI_Input"]}
 
 # One patch, built for each way the game runs.

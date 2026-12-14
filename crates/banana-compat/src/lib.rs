@@ -35,7 +35,7 @@ pub fn backends() -> Vec<&'static dyn ExecutionBackend> {
     vec![
         &banana_native::BACKEND,
         &banana_wine::BACKEND,
-        &banana_water::BACKEND,
+        &banana_bifrost::BACKEND,
     ]
 }
 

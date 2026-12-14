@@ -10,11 +10,11 @@
 - `game-compat/<title>`: everything one title needs. Layout:
   - `src/`: metadata, build guards, plan, transforms, settings profile, control layout and typed actions. Default `settings.cfg`/`controls.cfg` sections are generated from these declarations.
   - `guest/`, `hook/`, `io/`: adapter crates (the title's in-process patches), picked up by the workspace globs. Plans reference them by artifact `name`.
-    An adapter is written once, for the platform the game was built for. A Windows title's hook runs natively on Windows and unchanged inside Wine elsewhere. A Linux title's guest library is preloaded on Linux and Android; on Windows the same crate is also built as a Water adapter (one artifact name, declared per host), so only the small per-platform frontend (window/input events and controller reading) differs.
+    An adapter is written once, for the platform the game was built for. A Windows title's hook runs natively on Windows and unchanged inside Wine elsewhere. A Linux title's guest library is preloaded on Linux and Android; on Windows the same crate is also built as an ELF32 preload adapter (one artifact name, declared per host), so only the small per-platform frontend (window/input events and controller reading) differs.
   - `tests/`: the title's own contracts, such as defaults matching its adapter's built-in fallbacks.
   - `docs/`: startup notes, shipped as `docs/games/<title>/`.
   - `tools/`: development-only probes and capture scripts (not shipped).
-- `backends/`: native, Wine and Water mechanisms. Water owns reusable ELF loading, graphics and audio translation.
+- `backends/`: native, Wine, and Linux execution on Windows. Bifröst owns the static ELF64 loader and runtime. Bifröst's i386 adapter owns the ELF32 linker and current ELF32 graphics and audio services.
 - `guest/`: reusable guest services and platform input helpers. Session controller settings (`ARCADE_PLAYERS`, `ARCADE_PAD`, ...) are read by `banana_input::session` on every platform.
 - `crates/banana-compat`: composition root registering built-in modules.
 - `apps/`: frontends; shared FFI remains in `crates/banana-ffi`.

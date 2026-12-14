@@ -1,7 +1,5 @@
-//! Water's ELF64 image checks everywhere; its x86-64 worker on Windows x86-64.
-// Code-building helpers serve the worker tests, which only run on Windows.
-#![cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
-use banana_water::elf::Image;
+//! Linux x86-64 executables under Bifröst with Banana-Pepper's live session view.
+#![cfg(all(windows, target_pointer_width = "64"))]
 use std::{
     fs,
     path::PathBuf,
@@ -109,9 +107,7 @@ fn temp() -> PathBuf {
     path
 }
 /// The session view as the host serves it: the test folder plus an overlay.
-#[cfg(all(windows, target_arch = "x86_64"))]
 struct Served(std::sync::Arc<banana_vfs::View>);
-#[cfg(all(windows, target_arch = "x86_64"))]
 impl banana_api::SessionView for Served {
     fn serve(
         &self,
@@ -130,7 +126,6 @@ impl banana_api::SessionView for Served {
         self.0.read_dir(path)
     }
 }
-#[cfg(all(windows, target_arch = "x86_64"))]
 fn run(
     bytes: &[u8],
     timeout: u32,
@@ -154,7 +149,7 @@ fn run(
         .unwrap(),
     );
     let pipes = banana_api::process::ViewPipes::new().unwrap();
-    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_water-x64"));
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_bifrost-linux-x64"));
     command
         .arg("--image")
         .arg("guest.elf")
@@ -179,48 +174,27 @@ fn run(
 }
 
 #[test]
-fn validates_elf_bounds_and_rejects_untranslated_entry_paths() {
+fn validates_elf_bounds_and_rejects_unsupported_images() {
+    use bifrost_runtime::process::inspect;
+
     let mut code = Code::new();
     code.exit(0);
     let valid = elf(&code.bytes, b"");
-    assert!(
-        Image::parse(&valid)
-            .unwrap()
-            .require_native_support()
-            .is_ok()
-    );
+    assert!(inspect(&valid).is_ok());
     let mut bad = valid.clone();
     bad[64 + 2 * 56 + 32..64 + 2 * 56 + 40].copy_from_slice(&u64::MAX.to_le_bytes());
-    assert!(Image::parse(&bad).is_err());
-    let ambiguous = elf(&[0x48, 0xb8, 0x0f, 0x05, 0, 0, 0, 0, 0, 0, 0xc3], b"");
-    assert!(
-        Image::parse(&ambiguous)
-            .unwrap()
-            .require_native_support()
-            .is_err()
-    );
-    let tls = elf(&[0x64, 0x48, 0x8b, 0x04, 0x25, 0, 0, 0, 0, 0xc3], b"");
-    assert!(
-        Image::parse(&tls)
-            .unwrap()
-            .native_blockers
-            .iter()
-            .any(|s| s.contains("TLS"))
-    );
+    assert!(inspect(&bad).is_err());
+    let mut tls = valid.clone();
+    tls[64 + 3 * 56..68 + 3 * 56].copy_from_slice(&7u32.to_le_bytes());
+    assert!(inspect(&tls).unwrap_err().to_string().contains("TLS"));
     let mut rwx = valid;
     rwx[64 + 56 + 4..64 + 56 + 8].copy_from_slice(&7u32.to_le_bytes());
-    assert!(
-        Image::parse(&rwx)
-            .unwrap()
-            .require_native_support()
-            .is_err()
-    );
+    assert!(inspect(&rwx).is_err());
 }
 
-#[cfg(all(windows, target_arch = "x86_64"))]
 #[test]
 fn executes_linux_write_and_preserves_guest_exit_status() {
-    let message = b"native Linux on Windows\n";
+    let message = b"Linux on Bifrost\n";
     let mut code = Code::new();
     code.imm(&[0xbf], 1);
     code.imm(&[0xbe], 0x402000);
@@ -239,7 +213,6 @@ fn executes_linux_write_and_preserves_guest_exit_status() {
     fs::remove_dir_all(path).unwrap();
 }
 
-#[cfg(all(windows, target_arch = "x86_64"))]
 #[test]
 fn translates_errno_validates_guest_buffers_and_zeroes_bss() {
     let mut code = Code::new();
@@ -264,7 +237,6 @@ fn translates_errno_validates_guest_buffers_and_zeroes_bss() {
     fs::remove_dir_all(path).unwrap();
 }
 
-#[cfg(all(windows, target_arch = "x86_64"))]
 #[test]
 fn supports_private_mmap_protection_and_unmap() {
     let mut code = Code::new();
@@ -304,7 +276,6 @@ fn supports_private_mmap_protection_and_unmap() {
     fs::remove_dir_all(path).unwrap();
 }
 
-#[cfg(all(windows, target_arch = "x86_64"))]
 #[test]
 fn guest_file_round_trip_is_confined_to_work_mount() {
     let name = b"/work/test.txt\0";
@@ -358,7 +329,6 @@ fn guest_file_round_trip_is_confined_to_work_mount() {
     fs::remove_dir_all(path).unwrap();
 }
 
-#[cfg(all(windows, target_arch = "x86_64"))]
 #[test]
 fn terminates_a_non_returning_guest() {
     let (result, path, view) = run(&elf(&[0xeb, 0xfe], b""), 1);

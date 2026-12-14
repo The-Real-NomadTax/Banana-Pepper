@@ -35,6 +35,7 @@ pub enum Renderer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Backend {
     Auto,
+    /// The Bifröst backend retains the `water` ID in existing settings.
     Water,
 }
 impl Backend {
@@ -48,7 +49,7 @@ impl Backend {
     pub fn label(self) -> &'static str {
         match self {
             Self::Auto => "Automatic",
-            Self::Water => "Water (Linux to Windows)",
+            Self::Water => "Bifröst (Linux to Windows)",
         }
     }
 }

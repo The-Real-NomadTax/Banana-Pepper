@@ -1,5 +1,5 @@
-//! Water's ELF32 dynamic linker, end to end: a real 32-bit Linux program
-//! (`tests/elf32/src`, built by `cargo xtask water-fixtures`) runs in `water-x86`
+//! Bifröst's native i386 dynamic linker, end to end: a real 32-bit Linux program
+//! (`tests/elf32/src`, built by `cargo xtask water-fixtures`) runs in `bifrost-linux-x86`
 //! from a served view, with a library it ships and a plugin it dlopens.
 #![cfg(all(windows, target_arch = "x86_64"))]
 use std::{path::PathBuf, process::Command, sync::Arc};
@@ -13,9 +13,9 @@ fn worker() -> PathBuf {
             "--release",
             "--locked",
             "-p",
-            "banana-water",
+            "banana-bifrost",
             "--bin",
-            "water-x86",
+            "bifrost-linux-x86",
             "--target",
             "i686-pc-windows-msvc",
         ])
@@ -24,12 +24,12 @@ fn worker() -> PathBuf {
         .expect("cargo");
     assert!(
         status.success(),
-        "building water-x86 failed (rustup target add i686-pc-windows-msvc)"
+        "building bifrost-linux-x86 failed (rustup target add i686-pc-windows-msvc)"
     );
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| manifest.join("../../target"));
-    target.join("i686-pc-windows-msvc/release/water-x86.exe")
+    target.join("i686-pc-windows-msvc/release/bifrost-linux-x86.exe")
 }
 
 struct Served(Arc<banana_vfs::View>);

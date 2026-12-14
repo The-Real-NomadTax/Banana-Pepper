@@ -382,7 +382,7 @@ fn settings_window(ctx: &egui::Context, app: &mut ArcadeApp, frame: &eframe::Fra
                             app.settings.save("Execution backend changed");
                         }
                         ui.small(
-                            "Automatic selects a supported backend. Windows Linux games use Water.",
+                            "Automatic selects a supported backend. Windows Linux games use Bifröst.",
                         );
                     }
                     ui.horizontal(|ui| {
