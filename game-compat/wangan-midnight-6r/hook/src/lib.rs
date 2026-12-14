@@ -8,13 +8,14 @@
 //! - a JVS I/O board on COM3 (`board.rs`), fed from the keyboard and
 //!   XInput/DirectInput controllers (`controls.rs`).
 //!
-//! On other targets only the protocol code is built, for its tests.
-#![cfg_attr(all(windows, target_arch = "x86_64"), no_std)]
+//! The freestanding Windows artifact uses the packaging tool's panic-abort build.
+//! Regular app builds use the protocol and certificate modules as a Rust library.
+#![cfg_attr(all(windows, target_arch = "x86_64", panic = "abort"), no_std)]
 
 pub mod board;
 pub mod game_server;
 pub mod pki;
 pub mod tls;
 pub mod terminal;
-#[cfg(all(windows, target_arch = "x86_64"))]
+#[cfg(all(windows, target_arch = "x86_64", panic = "abort"))]
 mod hook;

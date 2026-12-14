@@ -1,5 +1,7 @@
 fn main() {
-    if std::env::var("TARGET").as_deref() == Ok("x86_64-pc-windows-msvc") {
+    if std::env::var("TARGET").as_deref() == Ok("x86_64-pc-windows-msvc")
+        && std::env::var("CARGO_CFG_PANIC").as_deref() == Ok("abort")
+    {
         // The game imports the HASP library by ordinal; the other device
         // libraries by name. Named exports sit above the HASP ordinals.
         let mut definition = String::from("LIBRARY bngrw\nEXPORTS\n");
