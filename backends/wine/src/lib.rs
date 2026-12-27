@@ -160,6 +160,11 @@ impl Prefix {
                 }
             }
         }
+        // Registry commands may have started Explorer using the previous
+        // desktop size. Restart this owned prefix before the guest so its
+        // windows and display metrics use the new desktop configuration.
+        self.close()?;
+        self.closed = false;
         Ok(())
     }
 }
@@ -258,7 +263,11 @@ impl ExecutionBackend for Wine {
         let mut prefix = Prefix::new_in(
             &s.state.join("prefix"),
             &s.state.join("game.log"),
-            if s.plan.binary.bits == 32 {
+            // Modern WoW64 runs both PE32 and PE64 from a win64 prefix.
+            // Retain the architecture of an existing legacy prefix.
+            if fs::read_to_string(s.state.join("prefix/system.reg"))
+                .is_ok_and(|registry| registry.lines().any(|line| line == "#arch=win32"))
+            {
                 "win32"
             } else {
                 "win64"

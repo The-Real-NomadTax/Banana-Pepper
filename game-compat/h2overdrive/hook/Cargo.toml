@@ -1,0 +1,14 @@
+[package]
+name = "banana-h2overdrive-hook"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+[lib]
+name = "arcade_h2overdrive"
+crate-type = ["cdylib"]
+[[package.metadata.banana.artifacts]]
+name = "arcade_h2overdrive"
+kind = "lib"
+target = "i686-pc-windows-msvc"
+hosts = ["windows", "linux", "android"]
+destination = "games/h2overdrive/windows-x86/arcade_h2overdrive.dll"

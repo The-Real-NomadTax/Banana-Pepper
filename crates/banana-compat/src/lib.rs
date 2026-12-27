@@ -13,6 +13,7 @@ pub fn games() -> Vec<&'static dyn GameCompat> {
         &banana_game_big_buck_hunter::GAME,
         &banana_game_big_buck_world::GAME,
         &banana_game_super_cars::GAME,
+        &banana_game_h2overdrive::GAME,
     ];
     // Minecraft remains desktop-only until Android work is explicitly requested.
     #[cfg(not(target_os = "android"))]

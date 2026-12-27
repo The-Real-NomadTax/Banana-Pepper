@@ -268,6 +268,8 @@ from the removed installation have not been recovered.
 
 Big Buck World has an experimental profile and shares Pro's guest input modules, but has not been run on an Android device. Its supplied `hasp/` corpus stays in the source view; its prepared libstdc++5 dependency must also be present under `opt/arcade/dependencies/big-buck-world`. Desktop validation does not validate the tracer/Box32 path.
 
+H2Overdrive currently advertises Linux/Wine only. Its Windows adapter is declared as an Android-buildable artifact, but no Android profile or device validation is provided.
+
 ## Android gamepad transport
 
 Kotlin reads standard Android gamepad buttons, both sticks, hats and analog or

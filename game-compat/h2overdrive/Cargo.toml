@@ -1,0 +1,13 @@
+[package]
+name = "banana-game-h2overdrive"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "H2Overdrive compatibility for Banana Pepper"
+
+[dependencies]
+banana-api.workspace = true
+banana-input.workspace = true
+banana-settings.workspace = true
+sha2.workspace = true
+

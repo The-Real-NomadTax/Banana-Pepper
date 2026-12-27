@@ -268,6 +268,7 @@ dependencies = [
  "banana-game-big-buck-hunter",
  "banana-game-big-buck-world",
  "banana-game-ford-racing",
+ "banana-game-h2overdrive",
  "banana-game-jurassic-park",
  "banana-game-minecraft-dungeons",
  "banana-game-skylanders-cloud-patrol",
@@ -398,6 +399,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "banana-game-h2overdrive"
+version = "0.1.0"
+dependencies = [
+ "banana-api",
+ "banana-input",
+ "banana-settings",
+ "sha2",
+]
+
+[[package]]
 name = "banana-game-jurassic-park"
 version = "0.1.0"
 dependencies = [
@@ -459,6 +470,10 @@ dependencies = [
  "banana-settings",
  "banana-wangan-midnight-6r-hook",
 ]
+
+[[package]]
+name = "banana-h2overdrive-hook"
+version = "0.1.0"
 
 [[package]]
 name = "banana-input"
